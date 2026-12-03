@@ -125,7 +125,7 @@ func TestCommandForArgumentsAndValidation(t *testing.T) {
 }
 
 func TestSpawnedShellOmitsHTTPToken(t *testing.T) {
-	t.Setenv("Terminal_Use_Http_Token", "{{SECRET_n5v1ka83}}")
+	t.Setenv("Terminal_Use_Http_Token", "secret-http-token")
 	command := `set TERMINAL_USE_HTTP_TOKEN & echo %P3_VISIBLE%`
 	term, err := Start(Config{Shell: "cmd.exe", Command: &command, Cols: 100, Rows: 30, Scrollback: 100, Env: map[string]string{"P3_VISIBLE": "p3-visible-value"}})
 	if err != nil {
@@ -136,7 +136,7 @@ func TestSpawnedShellOmitsHTTPToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	screen := strings.Join(term.Screen(), "\n")
-	if strings.Contains(screen, "{{SECRET_n5v1ka83}}") || strings.Contains(strings.ToUpper(screen), "TERMINAL_USE_HTTP_TOKEN=") {
+	if strings.Contains(screen, "secret-http-token") || strings.Contains(strings.ToUpper(screen), "TERMINAL_USE_HTTP_TOKEN=") {
 		t.Fatalf("token leaked into the shell: %q", screen)
 	}
 	if !strings.Contains(screen, "p3-visible-value") {

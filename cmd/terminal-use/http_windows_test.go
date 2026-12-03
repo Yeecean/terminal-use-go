@@ -66,7 +66,7 @@ func TestHTTPTransport(t *testing.T) {
 		t.Fatalf("missing token diagnostic: %q", stderr.String())
 	}
 
-	const token = "{{SECRET_w8k2cz91}}"
+	const token = "http-test-token"
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	cmd := exec.Command(exe, "--transport", "http", "--listen", "127.0.0.1:0")
@@ -133,7 +133,7 @@ func TestHTTPStopClosesSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(product.HTTPTokenEnv, "{{SECRET_h3m0dq72}}")
+	t.Setenv(product.HTTPTokenEnv, "http-test-token")
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestHTTPStopClosesSessions(t *testing.T) {
 	clientCtx, clientCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer clientCancel()
 	client := sdk.NewClient(&sdk.Implementation{Name: "p3-stop", Version: "1"}, nil)
-	cs, err := client.Connect(clientCtx, &sdk.StreamableClientTransport{Endpoint: "http://" + addr + "/mcp", HTTPClient: &http.Client{Transport: tokenTransport{token: "{{SECRET_h3m0dq72}}"}}}, nil)
+	cs, err := client.Connect(clientCtx, &sdk.StreamableClientTransport{Endpoint: "http://" + addr + "/mcp", HTTPClient: &http.Client{Transport: tokenTransport{token: "http-test-token"}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
