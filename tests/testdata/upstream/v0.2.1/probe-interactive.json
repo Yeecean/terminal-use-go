@@ -1,0 +1,470 @@
+﻿{
+  "capturedAt": "2026-12-02T06:12:50.607Z",
+  "client": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v24.16.0"
+  },
+  "serverCommand": [
+    "node",
+    "bin/terminal-use.js"
+  ],
+  "steps": [
+    {
+      "name": "terminal_create",
+      "args": {
+        "label": "interactive",
+        "shell": "cmd.exe",
+        "cols": 100,
+        "rows": 30
+      },
+      "durationMs": 335,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Created session 1 (\"interactive\").\n[1 (\"interactive\")] 100x30 shell=cmd.exe cwd=<upstream-dir> theme=dark idle=0s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node <upstream-dir>\\bin\\terminal-use.js attach 1 --socket \\\\.\\pipe\\terminal-use-7348-1\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself 鈥?you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_type",
+      "args": {
+        "sessionId": 1,
+        "text": "echo typed-line"
+      },
+      "durationMs": 207,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Typed 15 chars.\nSettled in 201ms (15 bytes received).\n\nTerminal: 100x30, cursor at row=4 col=8, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nMicrosoft Windows [鐗堟湰 10.0.26200.9457]\n(c) Microsoft Corporation銆備繚鐣欐墍鏈夋潈鍒┿€俓n\n<upstream-dir>>echo typed-line鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_press",
+      "args": {
+        "sessionId": 1,
+        "key": "Enter"
+      },
+      "durationMs": 219,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Pressed Enter.\nSettled in 215ms (123 bytes received).\n\nTerminal: 100x30, cursor at row=7 col=93, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nMicrosoft Windows [鐗堟湰 10.0.26200.9457]\n(c) Microsoft Corporation銆備繚鐣欐墍鏈夋潈鍒┿€俓n\n<upstream-dir>>echo typed-line\ntyped-line\n\n<upstream-dir>>鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "rows": 8
+      },
+      "durationMs": 3,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x30, cursor at row=7 col=93, buffer length 30, viewport rows 0..29.\n\n(empty buffer)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_type",
+      "args": {
+        "sessionId": 1,
+        "text": "paste-a\npaste-b",
+        "paste": true
+      },
+      "durationMs": 217,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Pasted 15 chars as plain input (the program has not enabled bracketed paste, so each newline acted as Enter).\nSettled in 215ms (199 bytes received).\n\nTerminal: 100x30, cursor at row=12 col=100, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nMicrosoft Windows [鐗堟湰 10.0.26200.9457]\n(c) Microsoft Corporation銆備繚鐣欐墍鏈夋潈鍒┿€俓n\n<upstream-dir>>echo typed-line\ntyped-line\n\n<upstream-dir>>paste-a\n\n'paste-a' 涓嶆槸鍐呴儴鎴栧閮ㄥ懡浠わ紝涔熶笉鏄彲杩愯鐨勭▼搴廫n鎴栨壒澶勭悊鏂囦欢銆俓n\n<upstream-dir>>paste-b鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_press",
+      "args": {
+        "sessionId": 1,
+        "key": "Ctrl+C"
+      },
+      "durationMs": 212,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Pressed Ctrl+C.\nSettled in 210ms (97 bytes received).\n\nTerminal: 100x30, cursor at row=14 col=93, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nMicrosoft Windows [鐗堟湰 10.0.26200.9457]\n(c) Microsoft Corporation銆備繚鐣欐墍鏈夋潈鍒┿€俓n\n<upstream-dir>>echo typed-line\ntyped-line\n\n<upstream-dir>>paste-a\n\n'paste-a' 涓嶆槸鍐呴儴鎴栧閮ㄥ懡浠わ紝涔熶笉鏄彲杩愯鐨勭▼搴廫n鎴栨壒澶勭悊鏂囦欢銆俓n\n<upstream-dir>>paste-b\n\n<upstream-dir>>鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "rows": 6
+      },
+      "durationMs": 1,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x30, cursor at row=14 col=93, buffer length 30, viewport rows 0..29.\n\n(empty buffer)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_click",
+      "args": {
+        "sessionId": 1,
+        "col": 10,
+        "row": 5
+      },
+      "durationMs": 74,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "PREVIEW: click at (col 10, row 5). No click was sent. Set `preview: false` to execute.\n\nTerminal: 100x30, cursor at row=14 col=93, buffer length 30, viewport rows 0..29.\n\nRendered 816x556 preview PNG (53941 bytes)."
+        },
+        {
+          "type": "image",
+          "mimeType": "image/png",
+          "base64Length": 71924,
+          "startsWith": "iVBORw0KGgoAAAAN"
+        }
+      ]
+    },
+    {
+      "name": "terminal_click",
+      "args": {
+        "sessionId": 1,
+        "col": 10,
+        "row": 5,
+        "preview": false
+      },
+      "durationMs": 1,
+      "isError": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "(col 10, row 5): the foreground program has not enabled mouse tracking, so a click would just print escape sequences as visible text. This is usually the case at a plain shell prompt. Inside a TUI (vim with `set mouse=a`, fzf, lazygit, less, etc.) mouse mode is auto-enabled on startup. If you genuinely want to print the click sequence (e.g. testing), use terminal_type directly."
+        }
+      ]
+    },
+    {
+      "name": "terminal_scroll",
+      "args": {
+        "sessionId": 1,
+        "direction": "up",
+        "amount": 2
+      },
+      "durationMs": 2,
+      "isError": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "Error in terminal_scroll: Nothing to scroll: the foreground program is not full-screen and has not enabled the mouse, so the wheel would only move the terminal's own scrollback. Read earlier output with terminal_read (`page: 1` is the screen before this one)."
+        }
+      ]
+    },
+    {
+      "name": "terminal_resize",
+      "args": {
+        "sessionId": 1,
+        "cols": 100,
+        "rows": 40
+      },
+      "durationMs": 2,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Resized terminal from 100x30 to 100x40.\n\nTerminal: 100x40, cursor at row=14 col=93, buffer length 40, viewport rows 0..39."
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "rows": 3
+      },
+      "durationMs": 9,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x40, cursor at row=15 col=93, buffer length 40, viewport rows 0..39.\n\n(empty buffer)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_batch",
+      "args": {
+        "sessionId": 1,
+        "actions": [
+          {
+            "type": "type",
+            "text": "echo batch-ok"
+          },
+          {
+            "type": "press",
+            "key": "Enter"
+          }
+        ]
+      },
+      "durationMs": 325,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran all 2 actions.\n\nTerminal: 100x40, cursor at row=19 col=93, buffer length 40, viewport rows 0..39.\n\nShowing rows 0..39 (page 1 of 1, 40 rows per page; 2 soft-wrapped rows joined to the line above; cursor marked with \"鈻孿"):\n---\nMicrosoft Windows [鐗堟湰 10.0.26200.9457]\n(c) Microsoft Corporation銆備繚鐣欐墍鏈夋潈鍒┿€俓n\n<upstream-dir>>echo typed-line\ntyped-line\n\n<upstream-dir>>paste-a\n\n'paste-a' 涓嶆槸鍐呴儴鎴栧閮ㄥ懡浠わ紝涔熶笉鏄彲杩愯鐨勭▼搴廫n鎴栨壒澶勭悊鏂囦欢銆俓n\n<upstream-dir>>paste-b\n\n\n<upstream-dir>>echo batch-ok\nbatch-ok\n\n<upstream-dir>>鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "rows": 6
+      },
+      "durationMs": 2,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x40, cursor at row=19 col=93, buffer length 40, viewport rows 0..39.\n\n(empty buffer)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_type",
+      "args": {
+        "sessionId": 1,
+        "text": "for /l %i in (1,1,150) do @echo line-%i"
+      },
+      "durationMs": 214,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Typed 39 chars.\nSettled in 212ms (39 bytes received).\n\nTerminal: 100x40, cursor at row=20 col=32, buffer length 40, viewport rows 0..39.\n\nShowing rows 0..39 (page 1 of 1, 40 rows per page; 3 soft-wrapped rows joined to the line above; cursor marked with \"鈻孿"):\n---\nMicrosoft Windows [鐗堟湰 10.0.26200.9457]\n(c) Microsoft Corporation銆備繚鐣欐墍鏈夋潈鍒┿€俓n\n<upstream-dir>>echo typed-line\ntyped-line\n\n<upstream-dir>>paste-a\n\n'paste-a' 涓嶆槸鍐呴儴鎴栧閮ㄥ懡浠わ紝涔熶笉鏄彲杩愯鐨勭▼搴廫n鎴栨壒澶勭悊鏂囦欢銆俓n\n<upstream-dir>>paste-b\n\n\n<upstream-dir>>echo batch-ok\nbatch-ok\n\n<upstream-dir>>for /l %i in (1,1,150) do @echo line-%i鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_press",
+      "args": {
+        "sessionId": 1,
+        "key": "Enter"
+      },
+      "durationMs": 256,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Pressed Enter.\nSettled in 253ms (7934 bytes received).\n\nTerminal: 100x40, cursor at row=172 col=93, buffer length 173, viewport rows 133..172.\n\nShowing rows 133..172 (page 1 of 5, 40 rows per page; cursor marked with \"鈻孿"):\n---\nline-113\nline-114\nline-115\nline-116\nline-117\nline-118\nline-119\nline-120\nline-121\nline-122\nline-123\nline-124\nline-125\nline-126\nline-127\nline-128\nline-129\nline-130\nline-131\nline-132\nline-133\nline-134\nline-135\nline-136\nline-137\nline-138\nline-139\nline-140\nline-141\nline-142\nline-143\nline-144\nline-145\nline-146\nline-147\nline-148\nline-149\nline-150\n\n<upstream-dir>>鈻?     \n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_wait",
+      "args": {
+        "sessionId": 1,
+        "until": "quiet",
+        "quietMs": 500,
+        "timeoutMs": 20000
+      },
+      "durationMs": 610,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Output has been quiet for 500ms, 608ms after the call started.\n\nTerminal: 100x40, cursor at row=172 col=93, buffer length 173, viewport rows 133..172.\n\nShowing rows 133..172 (page 1 of 5, 40 rows per page; cursor marked with \"鈻孿"):\n---\nline-113\nline-114\nline-115\nline-116\nline-117\nline-118\nline-119\nline-120\nline-121\nline-122\nline-123\nline-124\nline-125\nline-126\nline-127\nline-128\nline-129\nline-130\nline-131\nline-132\nline-133\nline-134\nline-135\nline-136\nline-137\nline-138\nline-139\nline-140\nline-141\nline-142\nline-143\nline-144\nline-145\nline-146\nline-147\nline-148\nline-149\nline-150\n\n<upstream-dir>>鈻?     \n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "page": 0,
+        "rows": 10
+      },
+      "durationMs": 0,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x40, cursor at row=172 col=93, buffer length 173, viewport rows 133..172.\n\nShowing rows 163..172 (page 1 of 18, 10 rows per page; cursor marked with \"鈻孿"):\n---\nline-143\nline-144\nline-145\nline-146\nline-147\nline-148\nline-149\nline-150\n\n<upstream-dir>>鈻?     \n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "page": 1,
+        "rows": 10
+      },
+      "durationMs": 1,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x40, cursor at row=172 col=93, buffer length 173, viewport rows 133..172.\n\nShowing rows 153..162 (page 2 of 18, 10 rows per page):\n---\nline-133\nline-134\nline-135\nline-136\nline-137\nline-138\nline-139\nline-140\nline-141\nline-142\n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_screenshot",
+      "args": {
+        "sessionId": 1,
+        "page": 1
+      },
+      "durationMs": 68,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x40, cursor at row=172 col=93, buffer length 173, viewport rows 133..172.\n\nRendered 816x736 PNG (42814 bytes) for page 1."
+        },
+        {
+          "type": "image",
+          "mimeType": "image/png",
+          "base64Length": 57088,
+          "startsWith": "iVBORw0KGgoAAAAN"
+        }
+      ]
+    },
+    {
+      "name": "terminal_create",
+      "args": {
+        "label": "altscreen",
+        "command": "Get-Content -Encoding UTF8 <tmp>\\terminal-use-p0-alt.txt"
+      },
+      "durationMs": 17,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Created session 2 (\"altscreen\").\n[2 (\"altscreen\")] 120x30 command=\"Get-Content -Encoding UTF8 C:\\\\Users\\\\Haoyang\\\\AppData\\\\Local\\\\Temp\\\\terminal-use-p0-alt.txt\" cwd=<upstream-dir> theme=dark idle=0s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node <upstream-dir>\\bin\\terminal-use.js attach 2 --socket \\\\.\\pipe\\terminal-use-7348-2\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself 鈥?you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_wait",
+      "args": {
+        "sessionId": 2,
+        "pattern": "ALT-SCREEN-MARK",
+        "timeoutMs": 10000
+      },
+      "durationMs": 1230,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Pattern /ALT-SCREEN-MARK/m matched after 1226ms.\n\nTerminal: 120x30 (alt buffer active), cursor at row=4 col=0, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; cursor marked with \"鈻孿"):\n---\n\nALT-SCREEN-MARK\n涓枃瀹藉瓧绗?wide chars\nplain line\n鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 2,
+        "rows": 30
+      },
+      "durationMs": 1,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 120x30 (alt buffer active), cursor at row=4 col=0, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; cursor marked with \"鈻孿"):\n---\n\nALT-SCREEN-MARK\n涓枃瀹藉瓧绗?wide chars\nplain line\n鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_screenshot",
+      "args": {
+        "sessionId": 2
+      },
+      "durationMs": 53,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 120x30 (alt buffer active), cursor at row=4 col=0, buffer length 30, viewport rows 0..29.\n\nRendered 976x556 PNG (9786 bytes) for page 0."
+        },
+        {
+          "type": "image",
+          "mimeType": "image/png",
+          "base64Length": 13048,
+          "startsWith": "iVBORw0KGgoAAAAN"
+        }
+      ]
+    },
+    {
+      "name": "terminal_reset",
+      "args": {
+        "sessionId": 1
+      },
+      "durationMs": 211,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Soft reset: buffer wiped, shell process (pid 36552) preserved.\n\nTerminal: 100x40, cursor at row=1 col=93, buffer length 40, viewport rows 0..39."
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "rows": 3
+      },
+      "durationMs": 1,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 100x40, cursor at row=1 col=93, buffer length 40, viewport rows 0..39.\n\n(empty buffer)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_destroy",
+      "args": {
+        "sessionId": 2
+      },
+      "durationMs": 40,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Destroyed session 2 (\"altscreen\") (was pid 33408)."
+        }
+      ]
+    },
+    {
+      "name": "terminal_destroy",
+      "args": {
+        "sessionId": 1
+      },
+      "durationMs": 40,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Destroyed session 1 (\"interactive\") (was pid 36552)."
+        }
+      ]
+    }
+  ]
+}

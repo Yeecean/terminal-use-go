@@ -1,0 +1,233 @@
+﻿{
+  "capturedAt": "2026-12-02T05:23:59.533Z",
+  "client": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v24.16.0"
+  },
+  "serverCommand": [
+    "node",
+    "bin/terminal-use.js"
+  ],
+  "steps": [
+    {
+      "name": "terminal_list",
+      "args": {},
+      "durationMs": 7,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "No sessions. Call terminal_create to spawn one."
+        }
+      ]
+    },
+    {
+      "name": "terminal_create",
+      "args": {
+        "label": "probe",
+        "cols": 80,
+        "rows": 24
+      },
+      "durationMs": 1456,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Created session 1 (\"probe\").\n[1 (\"probe\")] 80x24 shell=powershell.exe cwd=<upstream-dir> theme=dark idle=1s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node <upstream-dir>\\bin\\terminal-use.js attach 1 --socket \\\\.\\pipe\\terminal-use-6688-1\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself 鈥?you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_type",
+      "args": {
+        "sessionId": 1,
+        "text": "echo hello-p0"
+      },
+      "durationMs": 240,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Typed 13 chars.\nSettled in 234ms (49 bytes received).\n\nTerminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\nShowing rows 0..23 (page 1 of 1, 24 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nPS <upstream-dir>> echo hello-p0鈻?     \n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_wait",
+      "args": {
+        "sessionId": 1,
+        "until": "command",
+        "timeoutMs": 10000
+      },
+      "durationMs": 2039,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Output has been quiet for a while after 2035ms. Could not check which process owns the terminal on this system, so this is a guess 鈥?confirm from the screen below.\n\nTerminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\nShowing rows 0..23 (page 1 of 1, 24 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nPS <upstream-dir>> echo hello-p0鈻?     \n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 1,
+        "rows": 6
+      },
+      "durationMs": 2,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\n(empty buffer)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_screenshot",
+      "args": {
+        "sessionId": 1
+      },
+      "durationMs": 40,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\nRendered 656x448 PNG (12252 bytes) for page 0."
+        },
+        {
+          "type": "image",
+          "mimeType": "image/png",
+          "base64Length": 16336,
+          "startsWith": "iVBORw0KGgoAAAAN"
+        }
+      ]
+    },
+    {
+      "name": "terminal_create",
+      "args": {
+        "command": "cmd /c exit 3"
+      },
+      "durationMs": 16,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Created session 2.\n[2] 120x30 command=\"cmd /c exit 3\" cwd=<upstream-dir> theme=dark idle=0s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node <upstream-dir>\\bin\\terminal-use.js attach 2 --socket \\\\.\\pipe\\terminal-use-6688-2\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself 鈥?you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 2,
+        "rows": 4
+      },
+      "durationMs": 3,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Terminal: 120x30, cursor at row=0 col=0, buffer length 30, viewport rows 0..29.\n\n(empty buffer)"
+        }
+      ]
+    },
+    {
+      "name": "terminal_type",
+      "args": {
+        "sessionId": 2,
+        "text": "whoami"
+      },
+      "durationMs": 296,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Typed 6 chars.\nSettled in 293ms (16 bytes received).\n\nTerminal: 120x30, cursor at row=0 col=0, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; cursor marked with \"鈻孿"):\n---\n鈻孿n---"
+        }
+      ]
+    },
+    {
+      "name": "terminal_reset",
+      "args": {
+        "sessionId": 2,
+        "hardReset": true
+      },
+      "durationMs": 71,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Hard reset: running `cmd /c exit 3` again (pid 0) at <upstream-dir>, 120x30.\n\nTerminal: 120x30, cursor at row=0 col=0, buffer length 30, viewport rows 0..29."
+        }
+      ]
+    },
+    {
+      "name": "terminal_list",
+      "args": {},
+      "durationMs": 13,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "2 live session(s):\n[1 (\"probe\")] 80x24 pid=23384 shell=powershell.exe cwd=<upstream-dir> theme=dark idle=0s\n[2] 120x30 pid=19068 command=\"cmd /c exit 3\" cwd=<upstream-dir> theme=dark idle=0s"
+        }
+      ]
+    },
+    {
+      "name": "terminal_read",
+      "args": {
+        "sessionId": 999
+      },
+      "durationMs": 1,
+      "isError": true,
+      "content": [
+        {
+          "type": "text",
+          "text": "Error in terminal_read: Unknown sessionId 999. Call terminal_create first, or check terminal_list for currently-known ids."
+        }
+      ]
+    },
+    {
+      "name": "terminal_destroy",
+      "args": {
+        "sessionId": 2
+      },
+      "durationMs": 3,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Destroyed session 2 (was pid 19068)."
+        }
+      ]
+    },
+    {
+      "name": "terminal_destroy",
+      "args": {
+        "sessionId": 1
+      },
+      "durationMs": 69,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "Destroyed session 1 (\"probe\") (was pid 23384)."
+        }
+      ]
+    },
+    {
+      "name": "terminal_list",
+      "args": {},
+      "durationMs": 82,
+      "isError": false,
+      "content": [
+        {
+          "type": "text",
+          "text": "No sessions. Call terminal_create to spawn one."
+        }
+      ]
+    }
+  ]
+}

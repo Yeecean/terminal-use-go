@@ -1,0 +1,3 @@
+﻿# Preserve the upstream module bytes, including terminal control-sequence fixtures.
+* -text
+/testdata/** -diff

@@ -1,0 +1,91 @@
+﻿{
+    "capturedAt":  "2026-12-02T06:17:56.997Z",
+    "client":  {
+                   "platform":  "win32",
+                   "arch":  "x64",
+                   "node":  "v24.16.0"
+               },
+    "serverCommand":  [
+                          "node",
+                          "bin/terminal-use.js"
+                      ],
+    "createMs":  16290,
+    "createFailures":  0,
+    "createDurationsMs":  [
+                              362,
+                              323,
+                              327,
+                              308,
+                              311,
+                              325,
+                              340,
+                              328,
+                              329,
+                              328,
+                              340,
+                              340,
+                              340,
+                              313,
+                              311,
+                              322,
+                              326,
+                              298,
+                              342,
+                              407,
+                              384,
+                              353,
+                              374,
+                              343,
+                              375,
+                              297,
+                              334,
+                              348,
+                              308,
+                              308,
+                              296,
+                              288,
+                              304,
+                              300,
+                              304,
+                              316,
+                              292,
+                              296,
+                              313,
+                              316,
+                              291,
+                              288,
+                              284,
+                              291,
+                              283,
+                              275,
+                              288,
+                              279,
+                              296,
+                              283,
+                              362
+                          ],
+    "live":  "50",
+    "tombstones":  1,
+    "steps":  [
+                  {
+                      "name":  "terminal_list",
+                      "args":  {
+
+                               },
+                      "durationMs":  2,
+                      "isError":  false,
+                      "text":  "50 live session(s):\n[2 (\"cap-2\")] 120x30 pid=15868 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=16s\n[3 (\"cap-3\")] 120x30 pid=25268 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=15s\n[4 (\"cap-4\")] 120x30 pid=37296 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=15s\n[5 (\"cap-5\")] 120x30 pid=572 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=15s\n[6 (\"cap-6\")] 120x30 pid=15092 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=15s\n[7 (\"cap-7\")] 120x30 pid=34068 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=14s\n[8 (\"cap-8\")] 120x30 pid=17332 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=14s\n[9 (\"cap-9\")] 120x30 pid=20272 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=14s\n[10 (\"cap-10\")] 120x30 pid=36000 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=13s\n[11 (\"cap-11\")] 120x30 pid=36836 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=13s\n[12 (\"cap-12\")] 120x30 pid=22396 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=13s\n[13 (\"cap-13\")] 120x30 pid=33752 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=12s\n[14 (\"cap-14\")] 120x30 pid=30616 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=12s\n[15 (\"cap-15\")] 120x30 pid=32980 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=12s\n[16 (\"cap-16\")] 120x30 pid=34124 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=11s\n[17 (\"cap-17\")] 120x30 pid=35900 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=11s\n[18 (\"cap-18\")] 120x30 pid=16992 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=11s\n[19 (\"cap-19\")] 120x30 pid=9852 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=10s\n[20 (\"cap-20\")] 120x30 pid=6424 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=10s\n[21 (\"cap-21\")] 120x30 pid=35160 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=10s\n[22 (\"cap-22\")] 120x30 pid=31684 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=9s\n[23 (\"cap-23\")] 120x30 pid=4068 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=9s\n[24 (\"cap-24\")] 120x30 pid=31104 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=8s\n[25 (\"cap-25\")] 120x30 pid=36016 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=8s\n[26 (\"cap-26\")] 120x30 pid=33080 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=8s\n[27 (\"cap-27\")] 120x30 pid=31508 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=7s\n[28 (\"cap-28\")] 120x30 pid=32088 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=7s\n[29 (\"cap-29\")] 120x30 pid=14776 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=7s\n[30 (\"cap-30\")] 120x30 pid=37708 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=6s\n[31 (\"cap-31\")] 120x30 pid=28444 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=6s\n[32 (\"cap-32\")] 120x30 pid=28760 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=6s\n[33 (\"cap-33\")] 120x30 pid=28296 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=6s\n[34 (\"cap-34\")] 120x30 pid=31568 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=5s\n[35 (\"cap-35\")] 120x30 pid=33492 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=5s\n[36 (\"cap-36\")] 120x30 pid=32416 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=5s\n[37 (\"cap-37\")] 120x30 pid=27772 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=4s\n[38 (\"cap-38\")] 120x30 pid=36156 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=4s\n[39 (\"cap-39\")] 120x30 pid=27720 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=4s\n[40 (\"cap-40\")] 120x30 pid=18260 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=3s\n[41 (\"cap-41\")] 120x30 pid=22928 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=3s\n[42 (\"cap-42\")] 120x30 pid=37516 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=3s\n[43 (\"cap-43\")] 120x30 pid=35596 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=3s\n[44 (\"cap-44\")] 120x30 pid=18876 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=2s\n[45 (\"cap-45\")] 120x30 pid=36824 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=2s\n[46 (\"cap-46\")] 120x30 pid=37644 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=2s\n[47 (\"cap-47\")] 120x30 pid=31404 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=1s\n[48 (\"cap-48\")] 120x30 pid=21544 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=1s\n[49 (\"cap-49\")] 120x30 pid=29576 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=1s\n[50 (\"cap-50\")] 120x30 pid=35368 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=1s\n[51 (\"cap-51\")] 120x30 pid=32484 shell=cmd.exe cwd=C:\\p0probe theme=dark idle=0s\n\n1 tombstoned id(s) (call against them to respawn):\n[1 (\"cap-1\")] tombstoned: evicted at 2026-12-02T06:17:56.309Z, expires 2027-01-01T06:17:56.309Z"
+                  },
+                  {
+                      "name":  "terminal_read",
+                      "args":  {
+                                   "sessionId":  1,
+                                   "rows":  3
+                               },
+                      "durationMs":  363,
+                      "isError":  true,
+                      "text":  "Session 1 (\"cap-1\") was evicted at 2026-12-02T06:17:56.309Z because the session cap was reached and this was the least-recently-used session. A fresh shell has been spawned (reusing the same sessionId) and is ready for new commands 鈥?re-issue your command if it\u0027s still relevant."
+                  }
+              ],
+    "evictedTouch":  "Session 1 (\"cap-1\") was evicted at 2026-12-02T06:17:56.309Z because the session cap was reached and this was the least-recently-used session. A fresh shell has been spawned (reusing the same sessionId) and is ready for new commands 鈥?re-issue your command if it\u0027s still relevant."
+}

@@ -1,0 +1,5 @@
+﻿# Build outputs
+*.exe
+tests/p0probe/p0probe
+tests/p0probe/p0probe_linux
+tests/p0probe/p0-screenshot.png
