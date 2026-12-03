@@ -26,15 +26,19 @@
 - `internal/mcp/http_windows.go` 与 `internal/mcp/http_windows_test.go`：按本会话最终版本重写（重放中的中间版本有未定义符号）。
 - `cmd/terminal-use/main_windows.go` 的 HTTP 入口：按最终版本重新加入。
 
-## 当前验证
+## 恢复后验证（提交 `80c5397` 及其后一次文档提交）
 
-- `go build ./...`、`go vet ./...` 通过。
-- `go test -count=1 ./...` 在恢复树上通过：cmd、attach、mcp、session、terminal 五个包全部 ok。
-- 详细发布验证与证据见后续 `p4` 记录与 `workdocs/audits/evidence/`。
+- `go mod verify`、`go mod tidy -diff`、`go vet ./...`、`CGO_ENABLED=0 go build ./...` 通过。
+- `go test -count=1 ./...` 与 `go test -race -count=1 ./...` 五个包全部通过。
+- 重新打包 `terminal-use-0.2.1-go.1-windows-amd64.zip`（`scripts/package-release.ps1`），解压 exe 的 SHA-256 为 `139d7aa0cbe395d066e5c61e85764bdf402f63d32be5f5f01ea10922a20d7eef`，zip 为 `9b90a7a73e5836208d43655978588a367f5b0c11f5e925f99706155d6e111f46`。
+- 同一解压 exe 通过 `TestPackagedRelease`、`TestHTTPTransport`、`TestProductWSLVim` 和两级回环 SSH 的 `TestProductNestedSSH`。
+- 上游基准 `probe-windows.json`（15 步）与 `probe-interactive.json`（28 步）从锁定的 v0.2.1 构建重新采集；同一脚本对恢复后的产品 exe 重放，工具名与 `isError` 分别 15/15、28/28 一致，记录于 `workdocs/audits/evidence/p2-stdio-status-comparison.json`。
+- 测试事件摘要 `workdocs/audits/evidence/p1-windows-validation.json` 从恢复树的新鲜 `go test -json ./internal/...` 生成：112 PASS、0 FAIL、2 SKIP（`TestWindowsSessionSSH` 缺授权目标，`TestCloseReportsLiveAccessDenied` 需故障注入）。
 
 ## 明确损失与风险
 
 - 原 Git 历史与提交哈希丢失。工作文档中引用的旧提交（如 `3fc1bf0`、`75e7340`）只存在于日志描述，无法再在本仓库检出。
 - 恢复结果来自会话日志重放，不保证与删除前的工作树逐字节一致；未在日志中留下内容的临时文件无法恢复。
-- 原先的 `workdocs/audits/evidence/*.json` 由临时目录中的测试日志生成，原始临时日志已清理；现在只能从恢复树重新运行测试生成，属于新证据而非原文件。
+- 原先的 `workdocs/audits/evidence/*.json` 由临时目录中的测试日志生成，原始临时日志已清理；现有两份证据是从恢复树和重新采集的上游基准生成的新证据，不是原文件。
+- 两个上游探针基准在重放中被改坏（游标标记转义错误），已用锁定上游构建按 README 的采集命令重新生成；其余探针基准（caps、attach、tools-list）保持原文件。
 - 本记录与之后的提交均标注为恢复后状态，不能把删除前的自验结论直接当作当前树已验证。

@@ -1,5 +1,5 @@
-﻿{
-  "capturedAt": "2026-12-02T05:23:59.533Z",
+{
+  "capturedAt": "2026-12-03T13:21:41.077Z",
   "client": {
     "platform": "win32",
     "arch": "x64",
@@ -13,7 +13,7 @@
     {
       "name": "terminal_list",
       "args": {},
-      "durationMs": 7,
+      "durationMs": 5,
       "isError": false,
       "content": [
         {
@@ -29,12 +29,12 @@
         "cols": 80,
         "rows": 24
       },
-      "durationMs": 1456,
+      "durationMs": 1325,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Created session 1 (\"probe\").\n[1 (\"probe\")] 80x24 shell=powershell.exe cwd=<upstream-dir> theme=dark idle=1s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node <upstream-dir>\\bin\\terminal-use.js attach 1 --socket \\\\.\\pipe\\terminal-use-6688-1\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself 鈥?you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
+          "text": "Created session 1 (\"probe\").\n[1 (\"probe\")] 80x24 shell=powershell.exe cwd=C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68 theme=dark idle=1s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68\\bin\\terminal-use.js attach 1 --socket \\\\.\\pipe\\terminal-use-16340-1\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself — you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
         }
       ]
     },
@@ -44,12 +44,12 @@
         "sessionId": 1,
         "text": "echo hello-p0"
       },
-      "durationMs": 240,
+      "durationMs": 221,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Typed 13 chars.\nSettled in 234ms (49 bytes received).\n\nTerminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\nShowing rows 0..23 (page 1 of 1, 24 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nPS <upstream-dir>> echo hello-p0鈻?     \n---"
+          "text": "Typed 13 chars.\nSettled in 215ms (48 bytes received).\n\nTerminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\nShowing rows 0..23 (page 1 of 1, 24 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"▌\"):\n---\nPS C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68> echo hello-p0▌     \n---"
         }
       ]
     },
@@ -60,12 +60,12 @@
         "until": "command",
         "timeoutMs": 10000
       },
-      "durationMs": 2039,
+      "durationMs": 2053,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Output has been quiet for a while after 2035ms. Could not check which process owns the terminal on this system, so this is a guess 鈥?confirm from the screen below.\n\nTerminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\nShowing rows 0..23 (page 1 of 1, 24 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"鈻孿"):\n---\nPS <upstream-dir>> echo hello-p0鈻?     \n---"
+          "text": "Output has been quiet for a while after 2048ms. Could not check which process owns the terminal on this system, so this is a guess — confirm from the screen below.\n\nTerminal: 80x24, cursor at row=1 col=30, buffer length 24, viewport rows 0..23.\n\nShowing rows 0..23 (page 1 of 1, 24 rows per page; 1 soft-wrapped row joined to the line above; cursor marked with \"▌\"):\n---\nPS C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68> echo hello-p0▌     \n---"
         }
       ]
     },
@@ -89,7 +89,7 @@
       "args": {
         "sessionId": 1
       },
-      "durationMs": 40,
+      "durationMs": 72,
       "isError": false,
       "content": [
         {
@@ -109,12 +109,12 @@
       "args": {
         "command": "cmd /c exit 3"
       },
-      "durationMs": 16,
+      "durationMs": 14,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Created session 2.\n[2] 120x30 command=\"cmd /c exit 3\" cwd=<upstream-dir> theme=dark idle=0s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node <upstream-dir>\\bin\\terminal-use.js attach 2 --socket \\\\.\\pipe\\terminal-use-6688-2\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself 鈥?you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
+          "text": "Created session 2.\n[2] 120x30 command=\"cmd /c exit 3\" cwd=C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68 theme=dark idle=0s\n\nFOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in their own terminal:\n    node C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68\\bin\\terminal-use.js attach 2 --socket \\\\.\\pipe\\terminal-use-16340-2\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself — you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)"
         }
       ]
     },
@@ -124,7 +124,7 @@
         "sessionId": 2,
         "rows": 4
       },
-      "durationMs": 3,
+      "durationMs": 2,
       "isError": false,
       "content": [
         {
@@ -139,12 +139,12 @@
         "sessionId": 2,
         "text": "whoami"
       },
-      "durationMs": 296,
+      "durationMs": 264,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Typed 6 chars.\nSettled in 293ms (16 bytes received).\n\nTerminal: 120x30, cursor at row=0 col=0, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; cursor marked with \"鈻孿"):\n---\n鈻孿n---"
+          "text": "Typed 6 chars.\nSettled in 261ms (16 bytes received).\n\nTerminal: 120x30, cursor at row=0 col=0, buffer length 30, viewport rows 0..29.\n\nShowing rows 0..29 (page 1 of 1, 30 rows per page; cursor marked with \"▌\"):\n---\n▌\n---"
         }
       ]
     },
@@ -154,24 +154,24 @@
         "sessionId": 2,
         "hardReset": true
       },
-      "durationMs": 71,
+      "durationMs": 54,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Hard reset: running `cmd /c exit 3` again (pid 0) at <upstream-dir>, 120x30.\n\nTerminal: 120x30, cursor at row=0 col=0, buffer length 30, viewport rows 0..29."
+          "text": "Hard reset: running `cmd /c exit 3` again (pid 0) at C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68, 120x30.\n\nTerminal: 120x30, cursor at row=0 col=0, buffer length 30, viewport rows 0..29."
         }
       ]
     },
     {
       "name": "terminal_list",
       "args": {},
-      "durationMs": 13,
+      "durationMs": 10,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "2 live session(s):\n[1 (\"probe\")] 80x24 pid=23384 shell=powershell.exe cwd=<upstream-dir> theme=dark idle=0s\n[2] 120x30 pid=19068 command=\"cmd /c exit 3\" cwd=<upstream-dir> theme=dark idle=0s"
+          "text": "2 live session(s):\n[1 (\"probe\")] 80x24 pid=35064 shell=powershell.exe cwd=C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68 theme=dark idle=0s\n[2] 120x30 pid=17064 command=\"cmd /c exit 3\" cwd=C:\\home\\Workspace\\projects\\_ref\\dl\\src\\terminal-use-df3a3d4531dbb63ece50ce534a5044bcca017c68 theme=dark idle=0s"
         }
       ]
     },
@@ -194,12 +194,12 @@
       "args": {
         "sessionId": 2
       },
-      "durationMs": 3,
+      "durationMs": 2,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Destroyed session 2 (was pid 19068)."
+          "text": "Destroyed session 2 (was pid 17064)."
         }
       ]
     },
@@ -208,19 +208,19 @@
       "args": {
         "sessionId": 1
       },
-      "durationMs": 69,
+      "durationMs": 60,
       "isError": false,
       "content": [
         {
           "type": "text",
-          "text": "Destroyed session 1 (\"probe\") (was pid 23384)."
+          "text": "Destroyed session 1 (\"probe\") (was pid 35064)."
         }
       ]
     },
     {
       "name": "terminal_list",
       "args": {},
-      "durationMs": 82,
+      "durationMs": 69,
       "isError": false,
       "content": [
         {

@@ -16,9 +16,9 @@
 
 ## 已执行
 
-最终源提交 `be1e242` 上运行脚本，产出 `terminal-use-0.2.1-go.1-windows-amd64.zip`，大小约 9.5 MB。
+仓库误删恢复后，在恢复提交 `80c5397` 上重新运行脚本，产出 `terminal-use-0.2.1-go.1-windows-amd64.zip`：大小 9,543,830 字节，zip SHA-256 `9b90a7a73e5836208d43655978588a367f5b0c11f5e925f99706155d6e111f46`，解压 exe SHA-256 `139d7aa0cbe395d066e5c61e85764bdf402f63d32be5f5f01ea10922a20d7eef`。压缩包含时间戳，重建后哈希会变化，以源码提交与脚本为准。
 
-解压到临时目录后运行 `TestPackagedRelease`（`PRODUCT_RELEASE_DIR` 指向解压目录）：发布目录文件齐全；`--version` 为 `0.2.1-go.1`，与压缩包命名一致；`skills-dir` 返回解压目录下的 `skills`；`attach --help` 含 `Ctrl+]`，缺会话的 `attach` 以非零退出并在 stderr 给出诊断；stdio MCP 初始化、13 个工具、创建会话、两次输入、`pattern` 等待、真实 PNG 截图与销毁全部通过。子进程环境只保留 `%SystemRoot%\System32`、`WindowsPowerShell\v1.0` 和 `%SystemRoot%`，不含 Go 或 Node 路径。同一解压 exe 通过 `TestHTTPTransport` 的 HTTP 认证会话测试。
+解压到临时目录后运行 `TestPackagedRelease`（`PRODUCT_RELEASE_DIR` 指向解压目录）：发布目录文件齐全；`--version` 为 `0.2.1-go.1`，与压缩包命名一致；`skills-dir` 返回解压目录下的 `skills`；`attach --help` 含 `Ctrl+]`，缺会话的 `attach` 以非零退出并在 stderr 给出诊断；stdio MCP 初始化、13 个工具、创建会话、两次输入、`pattern` 等待、真实 PNG 截图与销毁全部通过。子进程环境只保留 `%SystemRoot%\System32`、`WindowsPowerShell\v1.0` 和 `%SystemRoot%`，不含 Go 或 Node 路径。同一解压 exe 通过 `TestHTTPTransport`、`TestProductWSLVim` 与两级回环 SSH 的 `TestProductNestedSSH`。
 
 当前测试会话为中等完整性、Administrators 组为 deny-only，即非提权用户令牌；但仍使用同一 Windows 账户与同一台机器，未在全新用户配置或无 Go/Node 安装的另一台设备上验证。
 

@@ -1,0 +1,700 @@
+{
+ "type": "self-verification",
+ "note": "Regenerated after the 2026-12-03 repository deletion; events come from a fresh run on the recovered tree.",
+ "capturedAt": "2026-12-03T13:20:21+00:00",
+ "commit": "80c5397d8a7ac6e6c7772c20d397550b7577911a",
+ "go": "go version go1.27.3 windows/amd64",
+ "os": "Windows 11 10.0.26200 amd64",
+ "command": "go test -json -count=1 ./internal/... -timeout=600s",
+ "counts": {
+  "pass": 112,
+  "fail": 0,
+  "skip": 2
+ },
+ "events": [
+  {
+   "Package": "terminal-use-go/internal/mcp",
+   "Test": "TestHTTPRejectsUnauthorizedHostOriginAndOversizedBodies",
+   "Action": "pass",
+   "Elapsed": 0.56
+  },
+  {
+   "Package": "terminal-use-go/internal/attach",
+   "Test": "TestFramesFragmentationAndBounds",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/attach",
+   "Test": "TestResizeParsing",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/attach",
+   "Test": "TestPipeIsLocalAndAccountRestricted",
+   "Action": "pass",
+   "Elapsed": 0.01
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestCommandSessionHardReset",
+   "Action": "pass",
+   "Elapsed": 0.15
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestShellExitRespawnsSameID",
+   "Action": "pass",
+   "Elapsed": 0.21
+  },
+  {
+   "Package": "terminal-use-go/internal/attach",
+   "Test": "TestPipeReplayInteractionAndReplacement",
+   "Action": "pass",
+   "Elapsed": 0.36
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestConcurrentSessionOperations",
+   "Action": "pass",
+   "Elapsed": 0.17
+  },
+  {
+   "Package": "terminal-use-go/internal/mcp",
+   "Test": "TestHTTPClientSharesSessionsAcrossConnections",
+   "Action": "pass",
+   "Elapsed": 1.09
+  },
+  {
+   "Package": "terminal-use-go/internal/mcp",
+   "Test": "TestHTTPTrustedHostAccepted",
+   "Action": "pass",
+   "Elapsed": 0.01
+  },
+  {
+   "Package": "terminal-use-go/internal/mcp",
+   "Test": "TestImageResultThresholdAndFile",
+   "Action": "pass",
+   "Elapsed": 0.02
+  },
+  {
+   "Package": "terminal-use-go/internal/mcp",
+   "Test": "TestPatternDisplay",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestEvictionAndRevival",
+   "Action": "pass",
+   "Elapsed": 0.34
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestSweepAndExpiry",
+   "Action": "pass",
+   "Elapsed": 0.11
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestSessionManagerShutdown",
+   "Action": "pass",
+   "Elapsed": 0.1
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestConcurrentCreateRespectsLimit",
+   "Action": "pass",
+   "Elapsed": 0.33
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestOutputUpdatesActivity",
+   "Action": "pass",
+   "Elapsed": 0.12
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestCancelledHardResetKeepsSession",
+   "Action": "pass",
+   "Elapsed": 0.03
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestCloseRacesWithResetAndDestroy",
+   "Action": "pass",
+   "Elapsed": 0.41
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestCreateAndPrepareRespectCancellationWhileQueued",
+   "Action": "pass",
+   "Elapsed": 0.06
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestFailedCreateDoesNotEvict",
+   "Action": "pass",
+   "Elapsed": 0.05
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestDisabledSweeperStillAllowsManualSweep",
+   "Action": "pass",
+   "Elapsed": 0.11
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestPrepareLiveSessionWhileCreateBusy",
+   "Action": "pass",
+   "Elapsed": 0.03
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestObserveSessionLifecycle",
+   "Action": "pass",
+   "Elapsed": 0.12
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestSessionResourceCleanup/exit",
+   "Action": "pass",
+   "Elapsed": 0.27
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestCommandConfig/powershell",
+   "Action": "pass",
+   "Elapsed": 2.4
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestSessionResourceCleanup/reset",
+   "Action": "pass",
+   "Elapsed": 0.38
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestCommandConfig/cmd",
+   "Action": "pass",
+   "Elapsed": 0.1
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestCommandConfig",
+   "Action": "pass",
+   "Elapsed": 2.5
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestCommandForArgumentsAndValidation",
+   "Action": "pass",
+   "Elapsed": 0.01
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestSpawnedShellOmitsHTTPToken",
+   "Action": "pass",
+   "Elapsed": 0.06
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadHighlightsAndCursorMarker",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadHighlightsDenseAndCap",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestMarkedTextUnicodeCursor",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestHistoryPageHasNoViewportHighlights",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadHighlightsRespectThemeBackground",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestInputHelper",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestSessionResourceCleanup/destroy",
+   "Action": "pass",
+   "Elapsed": 0.26
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestSessionResourceCleanup/shutdown",
+   "Action": "pass",
+   "Elapsed": 0.23
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestSessionResourceCleanup",
+   "Action": "pass",
+   "Elapsed": 1.13
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestWindowsSessionSSH",
+   "Action": "skip",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPasteToRealChild/false",
+   "Action": "pass",
+   "Elapsed": 1.96
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPasteToRealChild/true",
+   "Action": "pass",
+   "Elapsed": 1.31
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPasteToRealChild",
+   "Action": "pass",
+   "Elapsed": 3.26
+  },
+  {
+   "Package": "terminal-use-go/internal/session",
+   "Test": "TestWindowsSessionWSLAndVim",
+   "Action": "pass",
+   "Elapsed": 2.97
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestTypeTextNormalizesNewlines",
+   "Action": "pass",
+   "Elapsed": 1.6
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestKeySequence",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPressRealChild/false",
+   "Action": "pass",
+   "Elapsed": 0.97
+  },
+  {
+   "Package": "terminal-use-go/internal/attach",
+   "Test": "TestPipeSnapshotBoundaryAndSlowClient",
+   "Action": "pass",
+   "Elapsed": 9.25
+  },
+  {
+   "Package": "terminal-use-go/internal/attach",
+   "Test": "TestPipeSurvivesTombstoneUntilExpiry",
+   "Action": "pass",
+   "Elapsed": 0.02
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPressRealChild/true",
+   "Action": "pass",
+   "Elapsed": 1.15
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPressRealChild",
+   "Action": "pass",
+   "Elapsed": 2.12
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestMouseInputRealChild/sgr",
+   "Action": "pass",
+   "Elapsed": 1.04
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestMouseInputRealChild/legacy",
+   "Action": "pass",
+   "Elapsed": 0.97
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestMouseInputRealChild/alt",
+   "Action": "pass",
+   "Elapsed": 1
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestMouseInputRealChild/none",
+   "Action": "pass",
+   "Elapsed": 0.92
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestMouseInputRealChild",
+   "Action": "pass",
+   "Elapsed": 3.93
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestMouseLimits",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPatternCompatibility",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPatternBacktrackingTimeout",
+   "Action": "pass",
+   "Elapsed": 0.2
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitPatternLiveAndCancelled",
+   "Action": "pass",
+   "Elapsed": 1.92
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitPatternHistoryWindow",
+   "Action": "pass",
+   "Elapsed": 0.07
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadPagesFromCommand",
+   "Action": "pass",
+   "Elapsed": 0.05
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadWrappedAndCursor",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestSnapshotRestoresScreenAndHistory",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadUnicodeCursorAndAlternateScreen",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadCursorOnEmptyCells",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestSnapshotCellBudget",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadClearsWrapOnExplicitLineFeed/main/LF",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadClearsWrapOnExplicitLineFeed/main/VT",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadClearsWrapOnExplicitLineFeed/main/FF",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadClearsWrapOnExplicitLineFeed/alternate/LF",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadClearsWrapOnExplicitLineFeed/alternate/VT",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadClearsWrapOnExplicitLineFeed/alternate/FF",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadClearsWrapOnExplicitLineFeed",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestReadAndScreenshotCaptureBufferState",
+   "Action": "pass",
+   "Elapsed": 0.01
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestSoftResetKeepsProcessAndState",
+   "Action": "pass",
+   "Elapsed": 1.87
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotRealCJKAndColor",
+   "Action": "pass",
+   "Elapsed": 1.31
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotPagesAndThemes",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotHistoryDoesNotDrawOutOfWindowCursor",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotAllUpstreamThemeColors/solarized-light",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotAllUpstreamThemeColors/dark",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotAllUpstreamThemeColors/light",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotAllUpstreamThemeColors/solarized-dark",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestScreenshotAllUpstreamThemeColors",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPerformSettleCountsBatches",
+   "Action": "pass",
+   "Elapsed": 2.27
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPerformNoOutputAndContinuousTimeout",
+   "Action": "pass",
+   "Elapsed": 3.18
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestPerformCancellationAndBounds",
+   "Action": "pass",
+   "Elapsed": 2.46
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestStartProcess/cmd.exe",
+   "Action": "pass",
+   "Elapsed": 0.06
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestStartProcess/powershell.exe",
+   "Action": "pass",
+   "Elapsed": 1.16
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestStartProcess",
+   "Action": "pass",
+   "Elapsed": 1.22
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestStartProcessRejectsMissingDirectory",
+   "Action": "pass",
+   "Elapsed": 0.01
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestOutputSnapshotAndLiveBoundary",
+   "Action": "pass",
+   "Elapsed": 2.22
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestSlowOutputSubscriberIsIsolated",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestTerminalFinalOutput",
+   "Action": "pass",
+   "Elapsed": 0.32
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestTerminalInteractiveAndCancellation",
+   "Action": "pass",
+   "Elapsed": 1.52
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestTerminalStartValidation",
+   "Action": "pass",
+   "Elapsed": 0.01
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestVTQueryHelper",
+   "Action": "pass",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestTerminalVTReply",
+   "Action": "pass",
+   "Elapsed": 1.08
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestTerminalReleasesOwnedHandles",
+   "Action": "pass",
+   "Elapsed": 0.11
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestRetainedProcessHandleIsDetected",
+   "Action": "pass",
+   "Elapsed": 0.02
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestTerminalResize",
+   "Action": "pass",
+   "Elapsed": 1.55
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestResizeDuringClose",
+   "Action": "pass",
+   "Elapsed": 0.02
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestCloseWhileCommandExits",
+   "Action": "pass",
+   "Elapsed": 1.16
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestCloseAfterProcessReaped",
+   "Action": "pass",
+   "Elapsed": 0.04
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestCloseReportsLiveAccessDenied",
+   "Action": "skip",
+   "Elapsed": 0
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitForImmediateAndPatternPriority",
+   "Action": "pass",
+   "Elapsed": 1.57
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitForTimeoutAndCommandExit",
+   "Action": "pass",
+   "Elapsed": 1.73
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitForBoundariesAndCancel",
+   "Action": "pass",
+   "Elapsed": 1.48
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitQuietRestartsOnOutput",
+   "Action": "pass",
+   "Elapsed": 2.69
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitCommandAndCancellation",
+   "Action": "pass",
+   "Elapsed": 1.72
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitShellFallbackAndZero",
+   "Action": "pass",
+   "Elapsed": 3.33
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestWaitQuietTimesOutWhileOutputContinues",
+   "Action": "pass",
+   "Elapsed": 2.11
+  },
+  {
+   "Package": "terminal-use-go/internal/terminal",
+   "Test": "TestShellCommandFallbackCanPrecedeCommandOutput",
+   "Action": "pass",
+   "Elapsed": 6.43
+  }
+ ]
+}

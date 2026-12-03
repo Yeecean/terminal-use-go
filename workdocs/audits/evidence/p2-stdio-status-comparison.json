@@ -1,0 +1,457 @@
+{
+ "type": "self-verification",
+ "note": "Regenerated after the 2026-12-03 repository deletion: upstream baselines were recaptured from the locked v0.2.1 build; our side ran the packaged release exe.",
+ "capturedAt": "2026-12-03T13:22:05+00:00",
+ "commit": "80c5397d8a7ac6e6c7772c20d397550b7577911a",
+ "exe": "terminal-use-0.2.1-go.1-windows-amd64.zip (unzipped)",
+ "reference": {
+  "baseline": "probe-windows.json",
+  "steps": [
+   {
+    "step": 1,
+    "tool": "terminal_list",
+    "upstreamTool": "terminal_list",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 2,
+    "tool": "terminal_create",
+    "upstreamTool": "terminal_create",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 3,
+    "tool": "terminal_type",
+    "upstreamTool": "terminal_type",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 4,
+    "tool": "terminal_wait",
+    "upstreamTool": "terminal_wait",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 5,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 6,
+    "tool": "terminal_screenshot",
+    "upstreamTool": "terminal_screenshot",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 7,
+    "tool": "terminal_create",
+    "upstreamTool": "terminal_create",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 8,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 9,
+    "tool": "terminal_type",
+    "upstreamTool": "terminal_type",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 10,
+    "tool": "terminal_reset",
+    "upstreamTool": "terminal_reset",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 11,
+    "tool": "terminal_list",
+    "upstreamTool": "terminal_list",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 12,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": true,
+    "isError": true,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 13,
+    "tool": "terminal_destroy",
+    "upstreamTool": "terminal_destroy",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 14,
+    "tool": "terminal_destroy",
+    "upstreamTool": "terminal_destroy",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 15,
+    "tool": "terminal_list",
+    "upstreamTool": "terminal_list",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   }
+  ],
+  "toolMatch": 15,
+  "isErrorMatch": 15,
+  "count": 15,
+  "upstreamSteps": 15,
+  "ourSteps": 15
+ },
+ "interactive": {
+  "baseline": "probe-interactive.json",
+  "steps": [
+   {
+    "step": 1,
+    "tool": "terminal_create",
+    "upstreamTool": "terminal_create",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 2,
+    "tool": "terminal_type",
+    "upstreamTool": "terminal_type",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 3,
+    "tool": "terminal_press",
+    "upstreamTool": "terminal_press",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 4,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 5,
+    "tool": "terminal_type",
+    "upstreamTool": "terminal_type",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 6,
+    "tool": "terminal_press",
+    "upstreamTool": "terminal_press",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 7,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 8,
+    "tool": "terminal_click",
+    "upstreamTool": "terminal_click",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 9,
+    "tool": "terminal_click",
+    "upstreamTool": "terminal_click",
+    "toolMatch": true,
+    "upstreamIsError": true,
+    "isError": true,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 10,
+    "tool": "terminal_scroll",
+    "upstreamTool": "terminal_scroll",
+    "toolMatch": true,
+    "upstreamIsError": true,
+    "isError": true,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 11,
+    "tool": "terminal_resize",
+    "upstreamTool": "terminal_resize",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 12,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 13,
+    "tool": "terminal_batch",
+    "upstreamTool": "terminal_batch",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 14,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 15,
+    "tool": "terminal_type",
+    "upstreamTool": "terminal_type",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 16,
+    "tool": "terminal_press",
+    "upstreamTool": "terminal_press",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 17,
+    "tool": "terminal_wait",
+    "upstreamTool": "terminal_wait",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 18,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 19,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 20,
+    "tool": "terminal_screenshot",
+    "upstreamTool": "terminal_screenshot",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 21,
+    "tool": "terminal_create",
+    "upstreamTool": "terminal_create",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 22,
+    "tool": "terminal_wait",
+    "upstreamTool": "terminal_wait",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 23,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 24,
+    "tool": "terminal_screenshot",
+    "upstreamTool": "terminal_screenshot",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 25,
+    "tool": "terminal_reset",
+    "upstreamTool": "terminal_reset",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 26,
+    "tool": "terminal_read",
+    "upstreamTool": "terminal_read",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 27,
+    "tool": "terminal_destroy",
+    "upstreamTool": "terminal_destroy",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   },
+   {
+    "step": 28,
+    "tool": "terminal_destroy",
+    "upstreamTool": "terminal_destroy",
+    "toolMatch": true,
+    "upstreamIsError": false,
+    "isError": false,
+    "isErrorMatch": true,
+    "protocolErrorMatch": true
+   }
+  ],
+  "toolMatch": 28,
+  "isErrorMatch": 28,
+  "count": 28,
+  "upstreamSteps": 28,
+  "ourSteps": 28
+ }
+}
