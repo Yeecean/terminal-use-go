@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -61,14 +62,16 @@ func privateRuntimeBase() (string, bool) {
 	if !ok || uid != uint32(os.Geteuid()) || info.Mode().Perm() != privateDirectoryMode {
 		return "", false
 	}
-	return root, true
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil || validatePrivateDirectory(resolved) != nil {
+		return "", false
+	}
+	return resolved, true
 }
 
 func ensurePrivateDirectory(path string) error {
-	if err := os.Mkdir(path, privateDirectoryMode); err != nil && !errors.Is(err, os.ErrExist) {
-		return err
-	}
-	return validatePrivateDirectory(path)
+	_, err := resolveOrCreatePrivateDirectory(path)
+	return err
 }
 
 func validatePrivateDirectory(path string) error {
@@ -87,6 +90,84 @@ func validatePrivateDirectory(path string) error {
 		return fmt.Errorf("attach runtime directory %s must have mode 0700", path)
 	}
 	return nil
+}
+
+func splitRawPath(path string) (string, string, error) {
+	if path == "" || strings.IndexByte(path, 0) >= 0 {
+		return "", "", errors.New("attach socket path is empty or invalid")
+	}
+	index := strings.LastIndexByte(path, '/')
+	var parent, name string
+	switch index {
+	case -1:
+		parent, name = ".", path
+	case 0:
+		parent, name = "/", path[1:]
+	default:
+		parent, name = path[:index], path[index+1:]
+	}
+	if name == "" || name == "." || name == ".." {
+		return "", "", errors.New("attach socket path must end in a name")
+	}
+	return parent, name, nil
+}
+
+func resolveExistingPrivateDirectory(path string) (string, error) {
+	for len(path) > 1 && strings.HasSuffix(path, "/") {
+		path = strings.TrimSuffix(path, "/")
+	}
+	if err := validatePrivateDirectory(path); err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	if err = validatePrivateDirectory(resolved); err != nil {
+		return "", err
+	}
+	return resolved, nil
+}
+
+func resolveOrCreatePrivateDirectory(path string) (string, error) {
+	for len(path) > 1 && strings.HasSuffix(path, "/") {
+		path = strings.TrimSuffix(path, "/")
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return resolveExistingPrivateDirectory(path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	parent, name, err := splitRawPath(path)
+	if err != nil {
+		return "", err
+	}
+	resolvedParent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", err
+	}
+	candidate := filepath.Join(resolvedParent, name)
+	if err = os.Mkdir(candidate, privateDirectoryMode); err != nil && !errors.Is(err, os.ErrExist) {
+		return "", err
+	}
+	return resolveExistingPrivateDirectory(candidate)
+}
+
+func resolveSocketPath(path string, createDirectory bool) (string, error) {
+	directory, name, err := splitRawPath(path)
+	if err != nil {
+		return "", err
+	}
+	var resolvedDirectory string
+	if createDirectory {
+		resolvedDirectory, err = resolveOrCreatePrivateDirectory(directory)
+	} else {
+		resolvedDirectory, err = resolveExistingPrivateDirectory(directory)
+	}
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(resolvedDirectory, name), nil
 }
 
 func fileOwner(info os.FileInfo) (uint32, bool) {
@@ -123,21 +204,23 @@ func ownedSocketIdentity(path string) (socketIdentity, error) {
 	return identity, nil
 }
 
-func validateLocalSocket(path string) error {
-	if err := validatePrivateDirectory(filepath.Dir(path)); err != nil {
-		return err
+func validateLocalSocket(path string) (string, error) {
+	resolvedPath, err := resolveSocketPath(path, false)
+	if err != nil {
+		return "", err
 	}
+	path = resolvedPath
 	if _, err := ownedSocketIdentity(path); err != nil {
-		return err
+		return "", err
 	}
 	info, err := os.Lstat(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if info.Mode().Perm() != privateSocketMode {
-		return fmt.Errorf("attach socket %s must have mode 0600", path)
+		return "", fmt.Errorf("attach socket %s must have mode 0600", path)
 	}
-	return nil
+	return path, nil
 }
 
 func clearStaleSocket(path string) error {
@@ -186,10 +269,11 @@ func removeSocketIfIdentity(path string, expected socketIdentity) error {
 }
 
 func ListenLocal(path string) (net.Listener, error) {
-	directory := filepath.Dir(path)
-	if err := ensurePrivateDirectory(directory); err != nil {
+	resolvedPath, err := resolveSocketPath(path, true)
+	if err != nil {
 		return nil, err
 	}
+	path = resolvedPath
 	if err := clearStaleSocket(path); err != nil {
 		return nil, err
 	}
@@ -282,8 +366,8 @@ func validatePeerUID(peer, current uint32) error {
 
 // FindPipes discovers live same-user sockets for the requested session id.
 func FindPipes(id int) ([]string, error) {
-	directory := localRuntimeDir()
-	if err := validatePrivateDirectory(directory); errors.Is(err, os.ErrNotExist) {
+	directory, err := resolveExistingPrivateDirectory(localRuntimeDir())
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err

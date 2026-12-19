@@ -14,10 +14,11 @@ import (
 )
 
 func dialAttach(ctx context.Context, path string) (net.Conn, error) {
-	if err := validateLocalSocket(path); err != nil {
+	resolvedPath, err := validateLocalSocket(path)
+	if err != nil {
 		return nil, err
 	}
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", resolvedPath)
 	if err != nil {
 		return nil, err
 	}

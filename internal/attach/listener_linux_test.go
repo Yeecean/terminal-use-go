@@ -236,3 +236,57 @@ func TestPeerUIDPolicy(t *testing.T) {
 		t.Fatal("accepted a different peer uid")
 	}
 }
+
+func TestLocalSocketRejectsTraversalToInsecureDirectory(t *testing.T) {
+	setupInsecureTraversal := func(t *testing.T) (string, string) {
+		t.Helper()
+		root := setupAttachRuntime(t)
+		actual := filepath.Join(root, "actual")
+		child := filepath.Join(actual, "child")
+		if err := os.MkdirAll(child, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(actual, 0755); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(root, "link")
+		if err := os.Symlink(child, link); err != nil {
+			t.Fatal(err)
+		}
+		return link + string(os.PathSeparator) + ".." + string(os.PathSeparator), actual
+	}
+
+	t.Run("listen", func(t *testing.T) {
+		prefix, actual := setupInsecureTraversal(t)
+		path := prefix + "attach.sock"
+		if listener, err := ListenLocal(path); err == nil {
+			_ = listener.Close()
+			t.Fatal("ListenLocal accepted a path traversing a symlink into directory mode 0755")
+		}
+		if _, err := os.Lstat(filepath.Join(actual, "attach.sock")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("insecure directory received a socket: %v", err)
+		}
+	})
+
+	t.Run("dial", func(t *testing.T) {
+		prefix, actual := setupInsecureTraversal(t)
+		socket := filepath.Join(actual, "attach.sock")
+		listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener.SetUnlinkOnClose(false)
+		if err = os.Chmod(socket, 0600); err != nil {
+			_ = listener.Close()
+			t.Fatal(err)
+		}
+		defer func() {
+			_ = listener.Close()
+			_ = os.Remove(socket)
+		}()
+		path := prefix + "attach.sock"
+		if _, err = validateLocalSocket(path); err == nil {
+			t.Fatal("validateLocalSocket accepted a path traversing a symlink into directory mode 0755")
+		}
+	})
+}
