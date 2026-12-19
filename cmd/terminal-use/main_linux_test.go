@@ -518,6 +518,81 @@ func TestLinuxStdioSIGTERMUnblocksTTYInput(t *testing.T) {
 	}
 }
 
+func TestLinuxStdioSIGTERMWithInflightWait(t *testing.T) {
+	cmd := exec.Command(linuxProduct(t))
+	cmd.Env = linuxEnv(os.Environ(), map[string]string{
+		"SHELL": "/bin/sh",
+		"TERM":  "xterm-256color",
+	})
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	var waitErr error
+	t.Cleanup(func() {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		_ = cmd.Process.Kill()
+		<-done
+	})
+	go func() {
+		waitErr = cmd.Wait()
+		close(done)
+	}()
+	reader := bufio.NewReader(stdout)
+	send := func(line string) {
+		t.Helper()
+		if _, writeErr := io.WriteString(stdin, line+"\n"); writeErr != nil {
+			t.Fatalf("write request: %v; stderr=%s", writeErr, stderr.String())
+		}
+	}
+	readResponse := func() string {
+		t.Helper()
+		line, readErr := reader.ReadString('\n')
+		if readErr != nil {
+			t.Fatalf("read response: %v; stderr=%s", readErr, stderr.String())
+		}
+		return line
+	}
+	send(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"sigterm-wait","version":"1"}}}`)
+	if line := readResponse(); !strings.Contains(line, `"result"`) {
+		t.Fatalf("initialize response: %s", line)
+	}
+	send(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"terminal_create","arguments":{"shell":"/bin/sh"}}}`)
+	if line := readResponse(); !strings.Contains(line, "Created session 1") {
+		t.Fatalf("create response: %s", line)
+	}
+	send(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"terminal_wait","arguments":{"sessionId":1,"pattern":"SIGTERM-WAIT-NEVER-MATCHES","timeoutMs":600000}}}`)
+	time.Sleep(250 * time.Millisecond)
+	if err = cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		if waitErr != nil {
+			t.Fatalf("server exit after SIGTERM: %v; stderr=%s", waitErr, stderr.String())
+		}
+	case <-time.After(5 * time.Second):
+		_ = cmd.Process.Kill()
+		<-done
+		t.Fatal("stdio server did not exit after SIGTERM with an in-flight wait")
+	}
+	_ = stdin.Close()
+}
+
 type linuxBearerTransport struct {
 	token string
 }

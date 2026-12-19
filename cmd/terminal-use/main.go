@@ -108,6 +108,11 @@ func run() error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	stopShutdown := context.AfterFunc(ctx, func() {
+		_ = manager.Close()
+		hub.Close()
+	})
+	defer stopShutdown()
 	switch transport {
 	case "stdio":
 		err = server.MCP.Run(ctx, &sdk.StdioTransport{})
