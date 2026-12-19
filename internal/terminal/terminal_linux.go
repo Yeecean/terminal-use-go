@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -18,18 +19,29 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const linuxDrainTimeout = 100 * time.Millisecond
+const (
+	linuxDrainTimeout = 100 * time.Millisecond
+	linuxTermGrace    = 300 * time.Millisecond
+)
+
+var (
+	openLinuxPidfd = unix.PidfdOpen
+	readLinuxProc  = os.ReadDir
+)
 
 type terminalPlatform struct {
-	master     *os.File
-	masterFD   int
-	wakeFD     int
-	ptyMu      sync.Mutex
-	ptyClosed  bool
-	ptyOnce    sync.Once
-	ptyErr     error
-	outputOnce sync.Once
-	outputErr  error
+	master             *os.File
+	masterFD           int
+	wakeFD             int
+	ptyMu              sync.Mutex
+	ptyClosed          bool
+	ptyOnce            sync.Once
+	ptyErr             error
+	outputOnce         sync.Once
+	outputErr          error
+	lifecycleMu        sync.Mutex
+	processExitHandled bool
+	reapWithoutBarrier bool
 }
 
 func startPlatform(cmd *exec.Cmd, cols, rows int) (*terminalPlatform, error) {
@@ -38,11 +50,12 @@ func startPlatform(cmd *exec.Cmd, cols, rows int) (*terminalPlatform, error) {
 		return nil, err
 	}
 	cleanup := func(startErr error) (*terminalPlatform, error) {
+		var cleanupErr error
 		if cmd.Process != nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			cleanupErr = terminateLinuxSession(cmd.Process.Pid, 0)
 			_ = xpty.WaitProcess(context.Background(), cmd)
 		}
-		return nil, errors.Join(startErr, master.Close())
+		return nil, errors.Join(startErr, cleanupErr, master.Close())
 	}
 	masterFD, err := rawFD(master)
 	if err != nil {
@@ -156,7 +169,49 @@ func (t *Terminal) resizePTY(cols, rows int) error {
 }
 
 func (t *Terminal) waitProcess() error {
-	return xpty.WaitProcess(context.Background(), t.cmd)
+	pid := t.cmd.Process.Pid
+	exitErr := waitLinuxExitWithoutReap(pid)
+	if exitErr == nil {
+		var cleanupErr error
+		t.lifecycleMu.Lock()
+		if !t.processExitHandled {
+			cleanupErr = terminateLinuxSession(pid, linuxTermGrace)
+			t.processExitHandled = true
+		}
+		t.lifecycleMu.Unlock()
+		if cleanupErr != nil {
+			t.recordError(errors.Join(errors.New("cleanup terminal session"), cleanupErr))
+		}
+		return xpty.WaitProcess(context.Background(), t.cmd)
+	}
+	if errors.Is(exitErr, unix.ECHILD) {
+		t.lifecycleMu.Lock()
+		t.processExitHandled = true
+		t.lifecycleMu.Unlock()
+		return xpty.WaitProcess(context.Background(), t.cmd)
+	}
+
+	t.lifecycleMu.Lock()
+	t.reapWithoutBarrier = true
+	t.lifecycleMu.Unlock()
+	waitErr := xpty.WaitProcess(context.Background(), t.cmd)
+	t.lifecycleMu.Lock()
+	t.reapWithoutBarrier = false
+	t.processExitHandled = true
+	t.lifecycleMu.Unlock()
+	t.recordError(errors.Join(errors.New("wait for terminal process without barrier"), exitErr))
+	return waitErr
+}
+
+func waitLinuxExitWithoutReap(pid int) error {
+	var info unix.Siginfo
+	for {
+		err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT, nil)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		return err
+	}
 }
 
 func (*Terminal) normalReadError(err error) bool {
@@ -165,9 +220,9 @@ func (*Terminal) normalReadError(err error) bool {
 
 func (*Terminal) outputDrainTimeout() time.Duration { return linuxDrainTimeout }
 
-// afterProcessExit never signals a group after the leader has been reaped:
-// the numeric process-group ID could otherwise be reused. Closing the PTY
-// master after the bounded drain hangs up the foreground terminal cleanly.
+// afterProcessExit is a no-op because waitProcess cleans the terminal session
+// while the exited leader is still an unreaped zombie, before its PID can be
+// reused.
 func (*Terminal) afterProcessExit() error { return nil }
 
 func (t *Terminal) closePTY() error {
@@ -200,57 +255,224 @@ func (t *Terminal) stopProcess() error {
 	if t.cmd.Process == nil {
 		return nil
 	}
-	select {
-	case <-t.processDone:
+	t.lifecycleMu.Lock()
+	if t.processExitHandled {
+		t.lifecycleMu.Unlock()
 		return nil
-	default:
 	}
-	pgid := t.cmd.Process.Pid
-	foreground := t.foregroundGroup()
-	if foreground > 0 && foreground != pgid {
-		if err := signalGroup(foreground, syscall.SIGTERM); err != nil {
-			return err
-		}
+	if t.reapWithoutBarrier {
+		t.lifecycleMu.Unlock()
+		return t.stopProcessWithoutBarrier()
 	}
-	if err := signalGroup(pgid, syscall.SIGTERM); err != nil {
-		return err
+	err := terminateLinuxSession(t.cmd.Process.Pid, linuxTermGrace)
+	if err == nil {
+		t.processExitHandled = true
 	}
-	timer := time.NewTimer(300 * time.Millisecond)
+	t.lifecycleMu.Unlock()
+	return err
+}
+
+func (t *Terminal) stopProcessWithoutBarrier() error {
+	termErr := t.cmd.Process.Signal(syscall.SIGTERM)
+	if errors.Is(termErr, os.ErrProcessDone) {
+		return nil
+	}
+	timer := time.NewTimer(linuxTermGrace)
 	defer timer.Stop()
 	select {
 	case <-t.processDone:
-		return nil
+		if errors.Is(termErr, os.ErrProcessDone) {
+			return nil
+		}
+		return termErr
 	case <-timer.C:
 	}
-	select {
-	case <-t.processDone:
-		return nil
-	default:
+	killErr := t.cmd.Process.Kill()
+	if errors.Is(termErr, os.ErrProcessDone) {
+		termErr = nil
 	}
-	foreground = t.foregroundGroup()
-	if foreground > 0 && foreground != pgid {
-		if err := signalGroup(foreground, syscall.SIGKILL); err != nil {
-			return err
-		}
+	if errors.Is(killErr, os.ErrProcessDone) {
+		killErr = nil
 	}
-	return signalGroup(pgid, syscall.SIGKILL)
+	return errors.Join(termErr, killErr)
 }
 
-func (t *Terminal) foregroundGroup() int {
-	pgid, err := unix.IoctlGetInt(t.masterFD, unix.TIOCGPGRP)
-	if err != nil {
-		return 0
+func terminateLinuxSession(sid int, grace time.Duration) error {
+	var resultErr error
+	deadline := time.Now().Add(grace)
+	pinned := make(map[int]int)
+	defer func() {
+		for _, fd := range pinned {
+			_ = unix.Close(fd)
+		}
+	}()
+
+	resultErr = errors.Join(resultErr, signalGroup(sid, syscall.SIGTERM))
+	members, scanErr := linuxSessionMembers(sid)
+	incomplete := scanErr != nil
+	if scanErr != nil {
+		resultErr = errors.Join(resultErr, scanErr)
 	}
-	return pgid
+	for _, pid := range members {
+		fd, openErr := pinLinuxSessionProcess(sid, pid)
+		if openErr != nil {
+			incomplete = true
+			if !errors.Is(openErr, unix.ENOSYS) && !errors.Is(openErr, unix.EINVAL) && !errors.Is(openErr, unix.EOPNOTSUPP) {
+				resultErr = errors.Join(resultErr, openErr)
+			}
+			continue
+		}
+		if fd < 0 {
+			continue
+		}
+		pinned[pid] = fd
+		resultErr = errors.Join(resultErr, signalLinuxPinned(sid, pid, fd, syscall.SIGTERM))
+	}
+	if incomplete {
+		if remaining := time.Until(deadline); remaining > 0 {
+			time.Sleep(remaining)
+		}
+	} else {
+		ready, pollErr := waitLinuxPinned(pinned, deadline)
+		if pollErr != nil {
+			resultErr = errors.Join(resultErr, pollErr)
+		}
+		if ready {
+			return resultErr
+		}
+	}
+
+	resultErr = errors.Join(resultErr, signalGroup(sid, syscall.SIGKILL))
+	for pid, fd := range pinned {
+		resultErr = errors.Join(resultErr, signalLinuxPinned(sid, pid, fd, syscall.SIGKILL))
+	}
+	return resultErr
+}
+
+func linuxSessionMembers(sid int) ([]int, error) {
+	entries, err := readLinuxProc("/proc")
+	if err != nil {
+		return nil, err
+	}
+	members := make([]int, 0, 4)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil || pid <= 0 {
+			continue
+		}
+		session, err := unix.Getsid(pid)
+		if err != nil || session != sid {
+			continue
+		}
+		members = append(members, pid)
+	}
+	return members, nil
+}
+
+func pinLinuxSessionProcess(sid, pid int) (int, error) {
+	fd, err := openLinuxPidfd(pid, 0)
+	if err != nil {
+		if errors.Is(err, unix.ESRCH) {
+			return -1, nil
+		}
+		return -1, err
+	}
+	session, err := unix.Getsid(pid)
+	if err != nil {
+		_ = unix.Close(fd)
+		if errors.Is(err, unix.ESRCH) {
+			return -1, nil
+		}
+		return -1, err
+	}
+	if session != sid {
+		_ = unix.Close(fd)
+		return -1, nil
+	}
+	return fd, nil
+}
+
+func signalLinuxPinned(sid, pid, fd int, signal syscall.Signal) error {
+	session, err := unix.Getsid(pid)
+	if err != nil {
+		if errors.Is(err, unix.ESRCH) {
+			return nil
+		}
+		return err
+	}
+	if session != sid {
+		return nil
+	}
+	return sendLinuxPidfd(fd, signal)
+}
+
+func sendLinuxPidfd(fd int, signal syscall.Signal) error {
+	for {
+		err := unix.PidfdSendSignal(fd, unix.Signal(signal), nil, 0)
+		if errors.Is(err, unix.ESRCH) {
+			return nil
+		}
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		return err
+	}
+}
+
+func waitLinuxPinned(pinned map[int]int, deadline time.Time) (bool, error) {
+	if len(pinned) == 0 {
+		return false, nil
+	}
+	ready := make(map[int]bool, len(pinned))
+	for {
+		pfds := make([]unix.PollFd, 0, len(pinned))
+		for _, fd := range pinned {
+			if ready[fd] {
+				continue
+			}
+			pfds = append(pfds, unix.PollFd{Fd: int32(fd), Events: unix.POLLIN})
+		}
+		if len(pfds) == 0 {
+			return true, nil
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return false, nil
+		}
+		timeout := int((remaining + time.Millisecond - 1) / time.Millisecond)
+		n, err := unix.Poll(pfds, timeout)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if n == 0 {
+			return false, nil
+		}
+		for i := range pfds {
+			if pfds[i].Revents != 0 {
+				ready[int(pfds[i].Fd)] = true
+			}
+		}
+	}
 }
 
 func signalGroup(pgid int, signal syscall.Signal) error {
 	if pgid <= 0 {
 		return nil
 	}
-	err := syscall.Kill(-pgid, signal)
-	if errors.Is(err, syscall.ESRCH) {
-		return nil
+	for {
+		err := syscall.Kill(-pgid, signal)
+		if errors.Is(err, syscall.ESRCH) {
+			return nil
+		}
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		return err
 	}
-	return err
 }
