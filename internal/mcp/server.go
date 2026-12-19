@@ -175,11 +175,7 @@ func (s *Server) create(ctx context.Context, _ *sdk.CallToolRequest, a createArg
 	if !ok {
 		return text(fmt.Sprintf("Created session %d. The shell exited during startup; the next call will restart it.", sess.ID())), nil, nil
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		exe = defaultExecutableName()
-	}
-	notice := humanAttachNotice(exe, d.ID, path)
+	notice := humanAttachNotice(executablePath(), d.ID, path)
 	return text(fmt.Sprintf("Created session %s.\n%s\n\n%s", label(d.ID, d.Label), describe(d), notice)), nil, nil
 }
 func waitReady(ctx context.Context, t *terminal.Terminal) error {
@@ -210,15 +206,23 @@ func waitReady(ctx context.Context, t *terminal.Terminal) error {
 type noArgs struct{}
 
 func (s *Server) list(_ context.Context, _ *sdk.CallToolRequest, _ noArgs) (*sdk.CallToolResult, any, error) {
-	list, tombs := s.sessions.List(), s.sessions.Tombstones()
+	return text(renderSessionList(s.sessions.List(), s.sessions.Tombstones(), executablePath(), s.attach.Path)), nil, nil
+}
+
+func renderSessionList(list []session.Descriptor, tombs []session.Tombstone, exe string, attachPath func(int) (string, bool)) string {
 	if len(list) == 0 && len(tombs) == 0 {
-		return text("No sessions. Call terminal_create to spawn one."), nil, nil
+		return "No sessions. Call terminal_create to spawn one."
 	}
 	var b strings.Builder
 	if len(list) > 0 {
 		fmt.Fprintf(&b, "%d live session(s):\n", len(list))
 		for _, d := range list {
 			fmt.Fprintln(&b, describe(d))
+			if !d.Command && !d.Exited {
+				if path, ok := attachPath(d.ID); ok {
+					fmt.Fprintf(&b, "    %s\n", attachListLabel(exe, d.ID, path))
+				}
+			}
 		}
 	} else {
 		b.WriteString("0 live sessions.\n")
@@ -234,7 +238,15 @@ func (s *Server) list(_ context.Context, _ *sdk.CallToolRequest, _ noArgs) (*sdk
 			fmt.Fprintf(&b, "[%s] tombstoned: %s%s at %s, expires %s\n", label(t.ID, t.Label), t.Reason, exit, at, expiry)
 		}
 	}
-	return text(strings.TrimRight(b.String(), "\n")), nil, nil
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func executablePath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return defaultExecutableName()
+	}
+	return exe
 }
 
 type idArgs struct {

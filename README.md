@@ -85,7 +85,10 @@ Linux example:
 ```
 
 Useful flags: `--shell`, `--cwd`, `--cols` (default 120), `--rows` (default 30),
-`--scrollback` (default 5000), `--login`.
+`--scrollback` (default 5000), `--login`, `--keep-alive` (default `true`).
+Keep-alive protects live interactive shells from idle cleanup and capacity
+eviction up to the 50-session limit; `--keep-alive=false` restores the legacy
+idle and LRU policy. Command sessions remain reclaimable.
 
 On Windows, the default shell is `powershell.exe`. On Linux, the default shell
 is the executable named by `$SHELL`, then `/bin/bash`, then `/bin/sh`. An
@@ -96,6 +99,20 @@ command through the selected shell with `-c`.
 ## Attach (human user)
 
 `terminal_create` returns a ready-to-run command for the human user.
+`terminal_list` also prints the exact saved local attach command beside every
+live interactive session:
+
+```text
+[1 ("dev-server")] 120x30 pid=1234 shell=/bin/bash cwd=/work theme=dark idle=0s
+    attach for the human user (a POSIX shell): '/opt/terminal-use/terminal-use' attach 1 --socket '/run/user/1000/terminal-use/terminal-use-1234-1'
+```
+
+The optional `label` is shown with the numeric ID for identification. Labels
+are display-only and may be duplicated; attach commands always target the
+numeric session ID and its recorded listener path. Command sessions,
+tombstoned IDs, and sessions without an active listener do not receive an
+attach command. `terminal_list` is read-only and never starts, probes, or
+cleans attach endpoints.
 
 Windows uses a Named Pipe restricted to the process account:
 
@@ -114,10 +131,17 @@ client verify the peer UID:
 
 Omit `--socket` to discover the live socket for the session. Press `Ctrl+]` to
 detach. Pass `--resize` to make the attached console's size override the
-session size; Linux propagates later window changes with `SIGWINCH`. The attach
-endpoint survives shell exits and auto-respawns while the server remains alive.
-Destroying the session or stopping the server removes its socket. Stale Linux
-sockets are checked by ownership and inode before cleanup.
+session size; Linux propagates later window changes with `SIGWINCH`. Detaching
+leaves the interactive PTY and its process running. Run the same listed
+command again, or pass the recorded `--socket` path explicitly, to reconnect
+with the process state and screen history intact. With keep-alive enabled,
+interactive sessions are not removed by idle sweeps or capacity eviction.
+Explicit `exit`, `terminal_destroy`, and server shutdown are never bypassed.
+
+`terminal_destroy` removes the session and its attach endpoint. Stopping the
+server, including stdio EOF or HTTP shutdown, closes all terminals and attach
+endpoints. Stale Linux sockets are checked by ownership and inode before
+cleanup.
 
 ## Streamable HTTP (authenticated remote access)
 
