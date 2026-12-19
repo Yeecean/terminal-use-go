@@ -3,7 +3,6 @@ package attach
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"os"
@@ -16,7 +15,6 @@ import (
 )
 
 const maxClients = 32
-const writeTimeout = 5 * time.Second
 
 type Hub struct {
 	manager *session.Manager
@@ -41,7 +39,6 @@ type pipeServer struct {
 func NewHub(manager *session.Manager) *Hub {
 	return &Hub{manager: manager, servers: make(map[int]*pipeServer), slots: make(chan struct{}, maxClients)}
 }
-func PipePath(pid, id int) string { return fmt.Sprintf(`\\.\pipe\terminal-use-%d-%d`, pid, id) }
 
 // Start creates the stable per-session listener. It follows a reserved ID even
 // while that ID is tombstoned and reconnects it to a later terminal instance.

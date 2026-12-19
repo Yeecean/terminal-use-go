@@ -8,6 +8,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func PipePath(pid, id int) string {
+	return fmt.Sprintf(`\\.\pipe\terminal-use-%d-%d`, pid, id)
+}
+
 // ListenLocal admits only the process account; go-winio rejects remote pipe clients.
 func ListenLocal(path string) (net.Listener, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
