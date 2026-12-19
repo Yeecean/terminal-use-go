@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -116,4 +117,140 @@ func TestLinuxManagerHardResetAndShellRevival(t *testing.T) {
 		t.Fatal(err)
 	}
 	linuxWaitForScreen(t, revivedTerm, "REVIVED-OK")
+}
+
+func TestLinuxManagerConcurrentPrepareRevivesOnce(t *testing.T) {
+	manager, err := New(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = manager.Close() })
+	sess, err := manager.Create(context.Background(), terminal.Config{Shell: "/bin/sh"}, "revive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := sess.View()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = old.TypeText(context.Background(), "exit\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-old.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("shell did not exit")
+	}
+
+	const callers = 8
+	start := make(chan struct{})
+	type result struct {
+		sess *Session
+		tomb *Tombstone
+		err  error
+	}
+	results := make(chan result, callers)
+	var wg sync.WaitGroup
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			revived, tomb, err := manager.Prepare(ctx, sess.ID())
+			results <- result{revived, tomb, err}
+		}()
+	}
+	close(start)
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	var first *Session
+	revivals := 0
+	for range callers {
+		select {
+		case got := <-results:
+			if got.err != nil {
+				t.Fatalf("concurrent prepare: %v", got.err)
+			}
+			if first == nil {
+				first = got.sess
+			} else if got.sess != first {
+				t.Fatal("concurrent prepare installed more than one session instance")
+			}
+			if got.tomb != nil {
+				revivals++
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("concurrent prepare did not finish")
+		}
+	}
+	<-done
+	if revivals != 1 {
+		t.Fatalf("revivals=%d, want 1", revivals)
+	}
+	if live := manager.List(); len(live) != 1 || live[0].ID != sess.ID() {
+		t.Fatalf("live sessions=%+v", live)
+	}
+}
+
+func TestLinuxManagerConcurrentCloseResetDestroyAndUse(t *testing.T) {
+	for round := range 8 {
+		manager, err := New(Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess, err := manager.Create(context.Background(), terminal.Config{Shell: "/bin/sh"}, "race")
+		if err != nil {
+			_ = manager.Close()
+			t.Fatalf("round %d create: %v", round, err)
+		}
+		old, err := sess.View()
+		if err != nil {
+			_ = manager.Close()
+			t.Fatalf("round %d view: %v", round, err)
+		}
+		start := make(chan struct{})
+		results := make(chan error, 5)
+		go func() {
+			<-start
+			results <- sess.HardReset(context.Background(), ResetOverrides{})
+		}()
+		go func() {
+			<-start
+			results <- manager.Destroy(sess.ID())
+		}()
+		go func() {
+			<-start
+			results <- sess.Resize(context.Background(), 100, 32)
+		}()
+		go func() {
+			<-start
+			results <- sess.Use(context.Background(), func(term *terminal.Terminal) error {
+				return term.TypeText(context.Background(), "printf 'CONCURRENT\\n'\n")
+			})
+		}()
+		go func() {
+			<-start
+			results <- manager.Close()
+		}()
+		close(start)
+		for range 5 {
+			select {
+			case <-results:
+			case <-time.After(10 * time.Second):
+				_ = manager.Close()
+				t.Fatalf("round %d lifecycle operation did not return", round)
+			}
+		}
+		select {
+		case <-old.Done():
+		default:
+			_ = manager.Close()
+			t.Fatalf("round %d old terminal still running", round)
+		}
+		if err = manager.Close(); err != nil {
+			t.Fatalf("round %d final close: %v", round, err)
+		}
+	}
 }
