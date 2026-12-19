@@ -141,7 +141,7 @@ func cloneConfig(config terminal.Config) terminal.Config {
 func normalizeConfig(config terminal.Config) (terminal.Config, error) {
 	config = cloneConfig(config)
 	if config.Shell == "" {
-		config.Shell = "powershell.exe"
+		config.Shell = terminal.DefaultShell()
 	}
 	if config.Cwd == "" {
 		cwd, err := os.Getwd()

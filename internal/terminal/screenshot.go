@@ -5,10 +5,7 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
-	"sync"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/shot"
@@ -57,22 +54,10 @@ func themePalette(name string) (*shot.Palette, shot.Color, error) {
 	return palette, parse(theme.cursor), nil
 }
 
-var fallbackFont struct {
-	sync.Once
-	data []byte
-}
-
 func screenshotFrame() *shot.Frame {
-	fallbackFont.Do(func() {
-		windowsDir := os.Getenv("WINDIR")
-		if windowsDir == "" {
-			windowsDir = `C:\Windows`
-		}
-		fallbackFont.data, _ = os.ReadFile(filepath.Join(windowsDir, "Fonts", "msyh.ttc"))
-	})
 	frame := &shot.Frame{Mode: shot.FrameNone}
-	if len(fallbackFont.data) > 0 {
-		frame.Fallback = []shot.Font{{Data: fallbackFont.data}}
+	if fonts := fallbackFonts(); len(fonts) > 0 {
+		frame.Fallback = fonts
 	}
 	return frame
 }

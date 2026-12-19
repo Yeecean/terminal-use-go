@@ -20,8 +20,8 @@ func (t *Terminal) WaitQuiet(ctx context.Context, quiet time.Duration) (WaitOutc
 	return t.waitQuiet(ctx, quiet, false)
 }
 
-// WaitCommand waits for Command Session exit. On an interactive Windows shell,
-// it uses at least two seconds of silence and reports Fallback.
+// WaitCommand waits for Command Session exit. On an interactive shell, it uses
+// at least two seconds of silence and reports Fallback.
 func (t *Terminal) WaitCommand(ctx context.Context, quiet time.Duration) (WaitOutcome, error) {
 	if ctx == nil {
 		return WaitOutcome{}, errors.New("context is required")
