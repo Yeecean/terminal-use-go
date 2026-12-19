@@ -75,6 +75,7 @@ func (t *Terminal) closeOutput() error {
 }
 
 func (t *Terminal) stopProcess() error {
+	var killErr error
 	if err := t.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		if errors.Is(err, syscall.EINVAL) {
 			<-t.processDone
@@ -91,9 +92,15 @@ func (t *Terminal) stopProcess() error {
 			case <-time.After(time.Second):
 			}
 		}
-		if err != nil {
-			return err
-		}
+		killErr = err
 	}
-	return t.closePTY()
+	recordStopErrorBeforeClose(killErr, t.recordError, t.closePTY)
+	return nil
+}
+
+func recordStopErrorBeforeClose(err error, recordError func(error), closePTY func() error) {
+	if err != nil {
+		recordError(fmt.Errorf("terminate process: %w", err))
+	}
+	_ = closePTY()
 }
