@@ -2,6 +2,7 @@ package attach
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -115,6 +116,137 @@ func TestRunClientCtrlDetachAndRawModeRestore(t *testing.T) {
 	if err = <-serverResult; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestRunClientReleasesInputAfterServerDetach(t *testing.T) {
+	setupAttachRuntime(t)
+	path := PipePath(os.Getpid(), 62)
+	listener, err := ListenLocal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	accepted := make(chan net.Conn, 1)
+	acceptErr := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			acceptErr <- err
+			return
+		}
+		accepted <- conn
+	}()
+
+	input, inputWriter := replaceClientConsole(t)
+
+	serverReady := make(chan error, 1)
+	go func() {
+		select {
+		case err := <-acceptErr:
+			serverReady <- err
+		case conn := <-accepted:
+			_ = conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
+			err := WriteFrame(conn, Detach, nil)
+			_ = conn.Close()
+			serverReady <- err
+		case <-time.After(3 * time.Second):
+			serverReady <- fmt.Errorf("client did not connect")
+		}
+	}()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := RunClient(ctx, path, 62, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-serverReady; err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := inputWriter.Write([]byte{'x'}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	unblock := time.AfterFunc(300*time.Millisecond, func() { _ = input.Close() })
+	var buffer [1]byte
+	n, err := input.Read(buffer[:])
+	unblock.Stop()
+	if err != nil || n != 1 || buffer[0] != 'x' {
+		t.Fatalf("input reader still active after RunClient returned: n=%d byte=%q err=%v", n, buffer[:n], err)
+	}
+}
+
+func TestRunClientContextCancelBoundsBlockedInput(t *testing.T) {
+	setupAttachRuntime(t)
+	path := PipePath(os.Getpid(), 63)
+	listener, err := ListenLocal(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	accepted := make(chan net.Conn, 1)
+	acceptErr := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			acceptErr <- err
+			return
+		}
+		accepted <- conn
+	}()
+
+	replaceClientConsole(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- RunClient(ctx, path, 63, false) }()
+
+	var server net.Conn
+	select {
+	case err := <-acceptErr:
+		t.Fatal(err)
+	case server = <-accepted:
+		defer server.Close()
+	case <-time.After(3 * time.Second):
+		t.Fatal("client did not connect")
+	}
+	time.Sleep(50 * time.Millisecond)
+	started := time.Now()
+	cancel()
+	select {
+	case err = <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("RunClient error = %v, want context.Canceled", err)
+		}
+		if elapsed := time.Since(started); elapsed > time.Second {
+			t.Fatalf("RunClient cancellation took %s, want at most 1s", elapsed)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("RunClient did not unblock canceled input")
+	}
+}
+
+func replaceClientConsole(t *testing.T) (*os.File, *os.File) {
+	t.Helper()
+	input, inputWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStdin, oldStdout, oldStderr := os.Stdin, os.Stdout, os.Stderr
+	os.Stdin, os.Stdout, os.Stderr = input, null, null
+	t.Cleanup(func() {
+		os.Stdin, os.Stdout, os.Stderr = oldStdin, oldStdout, oldStderr
+		_ = input.Close()
+		_ = inputWriter.Close()
+		_ = null.Close()
+	})
+	return input, inputWriter
 }
 
 func runAttachClientHelper(t *testing.T) {

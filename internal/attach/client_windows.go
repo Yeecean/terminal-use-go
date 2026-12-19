@@ -100,6 +100,12 @@ func resizeEvents() (<-chan os.Signal, func()) {
 	return nil, func() {}
 }
 
+func readClientInput(_ context.Context, file *os.File, buf []byte) (int, error) {
+	return file.Read(buf)
+}
+
+func waitClientInput(<-chan struct{}) {}
+
 func isExpectedDisconnect(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, windows.ERROR_BROKEN_PIPE)
 }

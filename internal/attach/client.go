@@ -100,10 +100,12 @@ func RunClient(ctx context.Context, path string, id int, resize bool) (result er
 	}()
 	defer func() { cancel(); <-resizeDone }()
 	inputDone := make(chan error, 1)
+	inputStopped := make(chan struct{})
 	go func() {
+		defer close(inputStopped)
 		buf := make([]byte, 32*1024)
 		for {
-			n, e := os.Stdin.Read(buf)
+			n, e := readClientInput(clientCtx, os.Stdin, buf)
 			if n > 0 {
 				data := buf[:n]
 				index := bytes.IndexByte(data, 0x1d)
@@ -141,7 +143,18 @@ func RunClient(ctx context.Context, path string, id int, resize bool) (result er
 			}
 		}
 	}()
-	go func() { <-clientCtx.Done(); _ = conn.Close() }()
+	watcherDone := make(chan struct{})
+	go func() {
+		defer close(watcherDone)
+		<-clientCtx.Done()
+		_ = conn.Close()
+	}()
+	defer func() {
+		cancel()
+		_ = conn.Close()
+		waitClientInput(inputStopped)
+		<-watcherDone
+	}()
 	for {
 		frame, e := ReadFrame(conn)
 		if e != nil {
