@@ -59,6 +59,8 @@ func run() error {
 	fs.IntVar(&cfg.Rows, "rows", 30, "Initial rows (1–1000)")
 	fs.IntVar(&cfg.Scrollback, "scrollback", 5000, "History lines (100–50000)")
 	fs.BoolVar(&cfg.Login, "login", false, "Start a login shell")
+	var keepAlive bool
+	fs.BoolVar(&keepAlive, "keep-alive", true, "Keep interactive sessions alive despite idle time and capacity pressure (false restores LRU eviction and idle cleanup)")
 	fs.BoolVar(&help, "help", false, "Show help")
 	fs.BoolVar(&help, "h", false, "Show help")
 	var transport, listen string
@@ -96,7 +98,7 @@ func run() error {
 	if cfg.Cols < 1 || cfg.Cols > 1000 || cfg.Rows < 1 || cfg.Rows > 1000 || cfg.Scrollback < 100 || cfg.Scrollback > 50000 {
 		return errors.New("invalid dimensions or scrollback")
 	}
-	manager, err := session.New(session.Options{})
+	manager, err := session.New(session.Options{KeepAlive: keepAlive})
 	if err != nil {
 		return err
 	}

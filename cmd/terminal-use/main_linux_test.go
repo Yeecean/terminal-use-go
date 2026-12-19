@@ -164,6 +164,13 @@ func TestLinuxCLIStdioAndAttach(t *testing.T) {
 	if !strings.Contains(helpText, "default $SHELL, /bin/bash, or /bin/sh") || strings.Contains(helpText, "powershell.exe") {
 		t.Fatalf("unexpected Linux shell help: %s", helpText)
 	}
+	if !strings.Contains(helpText, "-keep-alive") || !strings.Contains(helpText, "(default true)") {
+		t.Fatalf("keep-alive flag missing or not enabled by default: %s", helpText)
+	}
+	disabled, err := exec.Command(exe, "--keep-alive=false", "--version").Output()
+	if err != nil || strings.TrimSpace(string(disabled)) != product.Version {
+		t.Fatalf("--keep-alive=false parse: err=%v output=%q", err, disabled)
+	}
 	attachHelp, err := exec.Command(exe, "attach", "--help").CombinedOutput()
 	if err != nil || !strings.Contains(string(attachHelp), "Press Ctrl+] to detach.") {
 		t.Fatalf("attach --help: err=%v output=%s", err, attachHelp)

@@ -14,6 +14,7 @@ import (
 
 var ErrUnknown = errors.New("unknown session")
 var ErrManagerClosed = errors.New("session manager closed")
+var ErrCapacity = errors.New("session capacity reached")
 
 type Options struct {
 	MaxSessions        int
@@ -21,6 +22,7 @@ type Options struct {
 	TombstoneRetention time.Duration
 	SweepInterval      *time.Duration
 	Now                func() time.Time
+	KeepAlive          bool
 }
 
 type Tombstone struct {
@@ -189,20 +191,47 @@ func newSession(m *Manager, id int, label string, config terminal.Config, term *
 	return s
 }
 
-func (m *Manager) evictLocked() *Session {
-	if len(m.sessions) < m.options.MaxSessions {
-		return nil
-	}
+func (m *Manager) protected(s *Session) bool {
+	return m.options.KeepAlive && s.config.Command == nil
+}
+
+func (m *Manager) oldestEvictableLocked() *Session {
 	var oldest *Session
 	for _, s := range m.sessions {
+		if m.protected(s) {
+			continue
+		}
 		if oldest == nil || s.activity.Before(oldest.activity) || (s.activity.Equal(oldest.activity) && s.id < oldest.id) {
 			oldest = s
 		}
 	}
-	if oldest != nil {
-		m.retireLocked(oldest, "evicted", nil, nil)
-	}
 	return oldest
+}
+
+func (m *Manager) capacityErrorLocked() error {
+	return fmt.Errorf("%w: all %d live sessions are protected by keep-alive; destroy a session before adding another", ErrCapacity, len(m.sessions))
+}
+
+func (m *Manager) ensureCapacityLocked() error {
+	if len(m.sessions) < m.options.MaxSessions {
+		return nil
+	}
+	if m.oldestEvictableLocked() == nil {
+		return m.capacityErrorLocked()
+	}
+	return nil
+}
+
+func (m *Manager) evictLocked() (*Session, error) {
+	if len(m.sessions) < m.options.MaxSessions {
+		return nil, nil
+	}
+	oldest := m.oldestEvictableLocked()
+	if oldest == nil {
+		return nil, m.capacityErrorLocked()
+	}
+	m.retireLocked(oldest, "evicted", nil, nil)
+	return oldest, nil
 }
 
 func (m *Manager) retireLocked(s *Session, reason string, result *terminal.Result, screen []string) {
@@ -232,15 +261,21 @@ func (m *Manager) Create(ctx context.Context, config terminal.Config, label stri
 	}
 	defer func() { m.createGate <- struct{}{} }()
 	m.mu.Lock()
-	closed := m.closed
-	m.mu.Unlock()
-	if closed {
+	if m.closed {
+		m.mu.Unlock()
 		return nil, ErrManagerClosed
 	}
+	m.mu.Unlock()
 	config, err := normalizeConfig(config)
 	if err != nil {
 		return nil, err
 	}
+	m.mu.Lock()
+	if err := m.ensureCapacityLocked(); err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	m.mu.Unlock()
 	term, err := m.start(ctx, config)
 	if err != nil {
 		return nil, err
@@ -251,7 +286,12 @@ func (m *Manager) Create(ctx context.Context, config terminal.Config, label stri
 		_ = term.Close()
 		return nil, ErrManagerClosed
 	}
-	evicted := m.evictLocked()
+	evicted, err := m.evictLocked()
+	if err != nil {
+		m.mu.Unlock()
+		_ = term.Close()
+		return nil, err
+	}
 	id := m.nextID
 	m.nextID++
 	s := newSession(m, id, label, config, term)
@@ -365,6 +405,10 @@ func (m *Manager) Prepare(ctx context.Context, id int) (*Session, *Tombstone, er
 		m.mu.Unlock()
 		return nil, nil, fmt.Errorf("command session %d was %s and cannot restart automatically", id, tomb.Reason)
 	}
+	if err := m.ensureCapacityLocked(); err != nil {
+		m.mu.Unlock()
+		return nil, nil, fmt.Errorf("revive session %d: %w", id, err)
+	}
 	m.mu.Unlock()
 	term, err := m.start(ctx, tomb.config)
 	if err != nil {
@@ -377,7 +421,12 @@ func (m *Manager) Prepare(ctx context.Context, id int) (*Session, *Tombstone, er
 		_ = term.Close()
 		return nil, nil, ErrUnknown
 	}
-	evicted := m.evictLocked()
+	evicted, err := m.evictLocked()
+	if err != nil {
+		m.mu.Unlock()
+		_ = term.Close()
+		return nil, nil, fmt.Errorf("revive session %d: %w", id, err)
+	}
 	delete(m.tombstones, id)
 	s := newSession(m, id, tomb.Label, tomb.config, term)
 	m.sessions[id] = s
@@ -612,6 +661,9 @@ func (m *Manager) Sweep() error {
 	now := m.options.Now()
 	var retired []*terminal.Terminal
 	for _, s := range m.sessions {
+		if m.protected(s) {
+			continue
+		}
 		if now.Sub(s.activity) > m.options.IdleKill {
 			m.retireLocked(s, "idle-killed", nil, nil)
 			retired = append(retired, s.term)
