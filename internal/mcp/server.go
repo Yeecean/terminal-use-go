@@ -20,6 +20,7 @@ import (
 const Version = "0.2.1-go.1"
 
 // The tool contracts come from terminal-use v0.2.1 (MIT, Computer Agent Labs).
+//
 //go:embed tools.json
 var toolJSON []byte
 
@@ -176,10 +177,9 @@ func (s *Server) create(ctx context.Context, _ *sdk.CallToolRequest, a createArg
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		exe = "terminal-use.exe"
+		exe = defaultExecutableName()
 	}
-	quote := func(value string) string { return "'" + strings.ReplaceAll(value, "'", "''") + "'" }
-	notice := fmt.Sprintf("FOR THE HUMAN USER (not for you, the agent): if the user wants to look in on this session or type into it from their own terminal alongside you, share this command for them to run in PowerShell:\n    & %s attach %d --socket %s\n(They press Ctrl+] to detach. They can pass --resize to make their terminal size override the session's. The socket survives shell exits and auto-respawns. Do NOT run this command yourself — you already drive this session through the terminal_* tools; the attach command is a separate CLI for the human user.)", quote(exe), d.ID, quote(path))
+	notice := humanAttachNotice(exe, d.ID, path)
 	return text(fmt.Sprintf("Created session %s.\n%s\n\n%s", label(d.ID, d.Label), describe(d), notice)), nil, nil
 }
 func waitReady(ctx context.Context, t *terminal.Terminal) error {

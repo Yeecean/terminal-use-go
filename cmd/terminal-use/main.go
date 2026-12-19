@@ -53,7 +53,7 @@ func run() error {
 	fs.SetOutput(os.Stderr)
 	var cfg terminal.Config
 	var help, version bool
-	fs.StringVar(&cfg.Shell, "shell", "", "Shell to spawn (default powershell.exe)")
+	fs.StringVar(&cfg.Shell, "shell", "", "Shell to spawn (default "+defaultShellHelp()+")")
 	fs.StringVar(&cfg.Cwd, "cwd", "", "Working directory")
 	fs.IntVar(&cfg.Cols, "cols", 120, "Initial columns (1–1000)")
 	fs.IntVar(&cfg.Rows, "rows", 30, "Initial rows (1–1000)")
@@ -197,10 +197,10 @@ func runAttach(args []string) error {
 			return err
 		}
 		if len(paths) == 0 {
-			return fmt.Errorf("no running attach pipe for session %d", id)
+			return fmt.Errorf("no running attach %s for session %d", attachEndpointName(), id)
 		}
 		if len(paths) > 1 {
-			return fmt.Errorf("multiple attach pipes for session %d; select one with --socket: %s", id, strings.Join(paths, ", "))
+			return fmt.Errorf("multiple attach %s for session %d; select one with --socket: %s", attachEndpointPlural(), id, strings.Join(paths, ", "))
 		}
 		path = paths[0]
 	}
