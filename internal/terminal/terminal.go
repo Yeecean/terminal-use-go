@@ -30,6 +30,7 @@ type writeRequest struct {
 type Terminal struct {
 	*terminalPlatform
 	cmd         *exec.Cmd
+	stream      *streamBackend
 	mu          sync.Mutex
 	emu         *vt.Emulator
 	activity    chan struct{}
@@ -101,10 +102,20 @@ func (t *Terminal) recordError(err error) {
 
 func (t *Terminal) readLoop() {
 	defer close(t.readDone)
-	defer func() { t.recordError(t.closeOutput()) }()
+	defer func() {
+		if t.stream == nil {
+			t.recordError(t.closeOutput())
+		}
+	}()
 	buf := make([]byte, 32*1024)
 	for {
-		n, err := t.readOutput(buf)
+		var n int
+		var err error
+		if t.stream != nil {
+			n, err = t.stream.reader.Read(buf)
+		} else {
+			n, err = t.readOutput(buf)
+		}
 		if n > 0 {
 			t.mu.Lock()
 			_, feedErr := t.emu.Write(buf[:n])
@@ -145,7 +156,11 @@ func (t *Terminal) writeLoop() {
 			err := req.ctx.Err()
 			if err == nil {
 				var n int
-				n, err = t.writePTY(req.data)
+				if t.stream != nil {
+					n, err = t.stream.writer.Write(req.data)
+				} else {
+					n, err = t.writePTY(req.data)
+				}
 				if err == nil && n != len(req.data) {
 					err = io.ErrShortWrite
 				}
@@ -177,7 +192,14 @@ func (t *Terminal) Resize(cols, rows int) error {
 	if cols < 1 || cols > 1000 || rows < 1 || rows > 1000 {
 		return errors.New("terminal dimensions must be between 1 and 1000")
 	}
-	if err := t.resizePTY(cols, rows); err != nil {
+	if t.stream != nil {
+		if t.stream.resize == nil {
+			return errors.New("stream resize is unavailable")
+		}
+		if err := t.stream.resize(cols, rows); err != nil {
+			return err
+		}
+	} else if err := t.resizePTY(cols, rows); err != nil {
 		return err
 	}
 	t.mu.Lock()
@@ -187,24 +209,38 @@ func (t *Terminal) Resize(cols, rows int) error {
 }
 
 func (t *Terminal) waitLoop() {
-	err := t.waitProcess()
-	close(t.processDone)
 	code := -1
-	if t.cmd.ProcessState != nil {
-		code = t.cmd.ProcessState.ExitCode()
+	var err error
+	if t.stream != nil {
+		code, err = t.stream.wait()
+	} else {
+		err = t.waitProcess()
+		if t.cmd.ProcessState != nil {
+			code = t.cmd.ProcessState.ExitCode()
+		}
 	}
+	close(t.processDone)
 	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if t.stream == nil && errors.As(err, &exit) {
 		err = nil
 	}
-	_ = t.afterProcessExit()
-	if timeout := t.outputDrainTimeout(); timeout > 0 {
+	if t.stream == nil {
+		_ = t.afterProcessExit()
+	}
+	if timeout := t.outputDrainTimeout(); t.stream != nil || timeout > 0 {
+		if t.stream != nil {
+			timeout = 500 * time.Millisecond
+		}
 		timer := time.NewTimer(timeout)
 		select {
 		case <-t.readDone:
 			timer.Stop()
 		case <-timer.C:
-			t.recordError(t.closeOutput())
+			if t.stream != nil {
+				_ = t.stream.Close()
+			} else {
+				t.recordError(t.closeOutput())
+			}
 			<-t.readDone
 		}
 	} else {
@@ -212,9 +248,17 @@ func (t *Terminal) waitLoop() {
 	}
 	close(t.stopWrites)
 	<-t.writerDone
-	_ = t.closePTY()
+	if t.stream != nil {
+		_ = t.stream.Close()
+	} else {
+		_ = t.closePTY()
+	}
 	t.mu.Lock()
-	t.result = Result{ExitCode: code, Err: errors.Join(err, t.ioErr, t.ptyErr)}
+	var ptyErr error
+	if t.stream == nil {
+		ptyErr = t.ptyErr
+	}
+	t.result = Result{ExitCode: code, Err: errors.Join(err, t.ioErr, ptyErr)}
 	t.mu.Unlock()
 	close(t.done)
 }
@@ -270,7 +314,13 @@ func (t *Terminal) Close() error {
 			return
 		default:
 		}
-		if err := t.stopProcess(); err != nil {
+		var err error
+		if t.stream != nil {
+			err = t.stream.Close()
+		} else {
+			err = t.stopProcess()
+		}
+		if err != nil {
 			t.recordError(fmt.Errorf("terminate process: %w", err))
 		}
 	})
@@ -313,7 +363,12 @@ func (t *Terminal) Activity() <-chan struct{} {
 
 func (t *Terminal) IsCommand() bool { return t.isCommand }
 
-func (t *Terminal) PID() int { return t.cmd.Process.Pid }
+func (t *Terminal) PID() int {
+	if t.cmd == nil || t.cmd.Process == nil {
+		return 0
+	}
+	return t.cmd.Process.Pid
+}
 
 func (t *Terminal) Size() (int, int) {
 	t.mu.Lock()

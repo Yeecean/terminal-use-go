@@ -113,21 +113,32 @@ func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
 	if err != nil {
 		return err
 	}
-	exe, err := exec.LookPath("ssh")
-	if err != nil {
-		return fmt.Errorf("find OpenSSH client: %w", err)
+	needsOpenSSH := false
+	for _, host := range cfg.Hosts {
+		if host.Auth.Type != "password" {
+			needsOpenSSH = true
+			break
+		}
 	}
-	exe, err = filepath.Abs(exe)
-	if err != nil {
-		return fmt.Errorf("resolve OpenSSH client: %w", err)
-	}
-	helperExecutable, err := sshpkg.HelperExecutable()
-	if err != nil {
-		return fmt.Errorf("resolve terminal-use askpass helper: %w", err)
-	}
-	launcher, err := sshpkg.NewLauncher(exe)
-	if err != nil {
-		return err
+	exe, helperExecutable := "", ""
+	var launcher *sshpkg.Launcher
+	if needsOpenSSH {
+		exe, err = exec.LookPath("ssh")
+		if err != nil {
+			return fmt.Errorf("find OpenSSH client: %w", err)
+		}
+		exe, err = filepath.Abs(exe)
+		if err != nil {
+			return fmt.Errorf("resolve OpenSSH client: %w", err)
+		}
+		helperExecutable, err = sshpkg.HelperExecutable()
+		if err != nil {
+			return fmt.Errorf("resolve terminal-use askpass helper: %w", err)
+		}
+		launcher, err = sshpkg.NewLauncher(exe)
+		if err != nil {
+			return err
+		}
 	}
 	var provider *sshpkg.CredentialProvider
 	needsCredentials := false
@@ -164,6 +175,9 @@ func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
 	}
 	for _, tool := range tools {
 		t[tool.Name] = tool
+	}
+	if exe == "" {
+		exe = defaultExecutableName()
 	}
 	state := &sshServer{manager: s.sessions, hub: s.attach, config: cfg, launcher: launcher, credentials: provider, executable: exe, helperExecutable: helperExecutable, cols: s.defaults.Cols, rows: s.defaults.Rows, scrollback: s.defaults.Scrollback, theme: s.defaults.Theme, entries: map[int]sshEntry{}, byAlias: map[string]int{}}
 	for _, name := range []string{"ssh_hosts", "ssh_connect", "ssh_list", "ssh_disconnect"} {
@@ -246,15 +260,8 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 			defer cancel()
 		}
 	}
-	spec, err := s.launchSpec(host)
-	if err != nil {
-		code := string(sshpkg.KindOf(err))
-		if code == "" {
-			code = "blocked"
-		}
-		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: code, Diagnostic: "blocked: SSH launch validation failed"}, nil
-	}
-	create := session.ManagedCreate{Label: a.Label, Kind: session.KindManagedSSH, Restart: session.RestartNever, Process: spec, Identity: session.ManagedIdentity{Alias: a.Host, Host: host.Hostname, AuthType: host.Auth.Type}}
+	var spec terminal.ProcessSpec
+	create := session.ManagedCreate{Label: a.Label, Kind: session.KindManagedSSH, Restart: session.RestartNever, Identity: session.ManagedIdentity{Alias: a.Host, Host: host.Hostname, AuthType: host.Auth.Type}}
 	if host.Auth.Type == "password" {
 		if s.credentials == nil {
 			return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "missing_credentials", Diagnostic: "automatic password credentials are unavailable"}, nil
@@ -263,8 +270,19 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 		if lookupErr != nil {
 			return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "missing_credentials", Diagnostic: "automatic password credentials are unavailable"}, nil
 		}
-		create.Start = s.passwordStart(spec, host, password)
-		create.Ready = waitSSHAuthentication
+		create.Start = s.passwordStart(host, password)
+		create.Ready = func(context.Context, *terminal.Terminal) error { return nil }
+	} else {
+		var err error
+		spec, err = s.launchSpec(host)
+		if err != nil {
+			code := string(sshpkg.KindOf(err))
+			if code == "" {
+				code = "blocked"
+			}
+			return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: code, Diagnostic: "blocked: SSH launch validation failed"}, nil
+		}
+		create.Process = spec
 	}
 	sess, err := s.manager.CreateManaged(connectCtx, create)
 	if err != nil {
@@ -286,7 +304,7 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 	diagnostic := "authentication/connection completion is not asserted; use the attach command and existing terminal tools"
 	if host.Auth.Type == "password" {
 		status = "connected"
-		diagnostic = "OpenSSH reported successful password authentication"
+		diagnostic = "Go SSH reported successful password authentication"
 	}
 	return nil, sshConnectResult{SessionID: sess.ID(), Host: a.Host, Status: status, Reused: false, Attach: humanAttachNotice(s.executable, sess.ID(), path), Diagnostic: diagnostic}, nil
 }
@@ -314,25 +332,16 @@ func (s *sshServer) launchSpec(h sshpkg.Host) (terminal.ProcessSpec, error) {
 	return terminal.ProcessSpec{Executable: s.executable, Args: args, Cols: s.cols, Rows: s.rows, Scrollback: s.scrollback, Theme: s.theme, Interactive: true}, nil
 }
 
-func (s *sshServer) passwordStart(spec terminal.ProcessSpec, host sshpkg.Host, password string) func(context.Context) (*terminal.Terminal, func() error, error) {
+func (s *sshServer) passwordStart(host sshpkg.Host, password string) func(context.Context) (*terminal.Terminal, func() error, error) {
 	return func(ctx context.Context) (*terminal.Terminal, func() error, error) {
-		target := host.Username + "@" + host.Hostname
-		broker, err := sshpkg.NewAskpassBroker(password, target, time.Duration(host.AuthTimeoutSeconds)*time.Second)
-		if err != nil {
-			return nil, nil, err
-		}
-		spec.Env = broker.Env(s.helperExecutable)
-		term, err := terminal.StartProcessSpec(spec)
-		if err != nil {
-			_ = broker.Close()
-			return nil, nil, err
-		}
-		if err := ctx.Err(); err != nil {
-			_ = term.Close()
-			_ = broker.Close()
-			return nil, nil, err
-		}
-		return term, broker.Close, nil
+		connectCtx, cancel := context.WithTimeout(ctx, time.Duration(host.AuthTimeoutSeconds)*time.Second)
+		defer cancel()
+		term, err := sshpkg.StartPasswordClient(connectCtx, sshpkg.PasswordClientOptions{
+			Hostname: host.Hostname, Port: host.Port, Username: host.Username, Password: password,
+			KnownHostsFile: host.KnownHostsFile, Timeout: time.Duration(host.ConnectTimeoutSeconds) * time.Second,
+			Cols: s.cols, Rows: s.rows, Scrollback: s.scrollback, Theme: s.theme,
+		})
+		return term, nil, err
 	}
 }
 
@@ -367,6 +376,12 @@ type sshReadyError struct {
 func (e *sshReadyError) Error() string { return e.diagnostic }
 
 func sshFailureClassification(err error) (string, string) {
+	if errors.Is(err, sshpkg.ErrPasswordHostKeyRejected) {
+		return "host_key_rejected", "SSH host key was not accepted"
+	}
+	if errors.Is(err, sshpkg.ErrPasswordAuthentication) {
+		return "authentication_failed", "SSH password authentication failed"
+	}
 	var readyErr *sshReadyError
 	if errors.As(err, &readyErr) {
 		return readyErr.code, readyErr.diagnostic

@@ -11,6 +11,7 @@ require (
 	github.com/creack/pty v1.1.24
 	github.com/dlclark/regexp2 v1.11.5
 	github.com/modelcontextprotocol/go-sdk v1.9.0
+	golang.org/x/crypto v0.47.0
 	golang.org/x/sys v0.47.0
 	tuios.dev/shot v0.2.1
 	tuios.dev/vt v0.3.3
