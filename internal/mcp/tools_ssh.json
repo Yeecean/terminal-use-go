@@ -9,7 +9,7 @@
   {
     "name": "ssh_connect",
     "title": "Connect to a configured SSH host",
-    "description": "Start a managed interactive SSH session for a configured host. Password authentication is blocked in this batch; use the returned attach command for interactive authentication.",
+    "description": "Start a managed interactive SSH session for a configured host. Automatic password hosts use the administrator supplied credentials file and strict known_hosts verification.",
     "inputSchema": {"type":"object","required":["host"],"properties":{"host":{"type":"string","description":"Configured host alias."},"reuse":{"type":"boolean","default":true},"label":{"type":"string"},"timeoutMs":{"type":"integer","minimum":1,"maximum":600000}},"additionalProperties":false},
     "outputSchema": {"type":"object","required":["host","status","reused","blocked"],"properties":{"sessionId":{"type":"integer"},"host":{"type":"string"},"status":{"type":"string","enum":["connecting","connected","needs_input","disconnected","failed","unknown"]},"reused":{"type":"boolean"},"blocked":{"type":"boolean"},"attach":{"type":"string"},"errorCode":{"type":"string"},"diagnostic":{"type":"string"}},"additionalProperties":false}
   },

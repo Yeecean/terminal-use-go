@@ -147,19 +147,31 @@ func StartPasswordClient(ctx context.Context, options PasswordClientOptions) (*t
 
 	var closeOnce sync.Once
 	var closeErr error
+	var transportMu sync.Mutex
+	transportClosed := false
 	closeTransport := func() error {
 		closeOnce.Do(func() {
+			transportMu.Lock()
+			transportClosed = true
+			transportMu.Unlock()
 			_ = stdin.Close()
 			_ = session.Close()
 			_ = client.Close()
-			_ = outputReader.Close()
-			_ = outputWriter.Close()
+			// Once StartStream owns the pipe, the output pumps close the writer
+			// after the SSH streams finish. Closing the reader here races with
+			// readLoop and turns an expected disconnect into an I/O failure.
 		})
 		return closeErr
 	}
 	wait := func() (int, error) {
 		err := session.Wait()
 		if err == nil {
+			return 0, nil
+		}
+		transportMu.Lock()
+		wasClosed := transportClosed
+		transportMu.Unlock()
+		if wasClosed {
 			return 0, nil
 		}
 		var exitErr *gossh.ExitError
@@ -177,6 +189,8 @@ func StartPasswordClient(ctx context.Context, options PasswordClientOptions) (*t
 	})
 	if err != nil {
 		_ = closeTransport()
+		_ = outputReader.Close()
+		_ = outputWriter.Close()
 		return nil, err
 	}
 	return term, nil

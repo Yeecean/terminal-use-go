@@ -9,7 +9,6 @@ password database and never asks the caller for a secret.
 """
 from __future__ import annotations
 
-import crypt
 import getpass
 import json
 import os
@@ -167,7 +166,7 @@ static struct spwd synthetic;
 
 static void note_lookup(void) {{
     int fd = open(lookup_path, O_WRONLY | O_CREAT | O_APPEND, 0600);
-    if (fd >= 0) {{ (void)write(fd, "lookup\\n", 7); (void)close(fd); }}
+    if (fd >= 0) {{ if (write(fd, "lookup\\n", 7) < 0) {{ }} (void)close(fd); }}
 }}
 
 struct spwd *getspnam(const char *name) {{
@@ -201,6 +200,35 @@ int getspnam_r(const char *name, struct spwd *result, char *buffer,
     source_path.write_text(source, encoding="utf-8")
 
 
+def make_password_hash(base: Path, password: str) -> str:
+    source = r'''#include <crypt.h>
+#include <stdio.h>
+#include <string.h>
+int main(void) {
+    char password[512];
+    if (!fgets(password, sizeof(password), stdin)) return 2;
+    password[strcspn(password, "\n")] = 0;
+    char *hash = crypt(password, "$6$terminal-use-go$");
+    if (!hash) return 3;
+    puts(hash);
+    return 0;
+}
+'''
+    source_path = base / "crypt_helper.c"
+    helper = base / "crypt_helper"
+    source_path.write_text(source, encoding="utf-8")
+    rc, _, err = run(["/usr/bin/gcc", "-O2", "-Wall", "-Wextra", "-o", str(helper),
+                      str(source_path), "-lcrypt"])
+    if rc != 0:
+        raise RuntimeError(f"failed to build libc crypt helper: {err.strip()}")
+    helper.chmod(0o700)
+    proc = subprocess.run([str(helper)], cwd=ROOT, input=password + "\n", text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError("libc crypt helper did not return a hash")
+    return proc.stdout.strip()
+
+
 def main() -> int:
     records: list[dict[str, Any]] = []
     if sys.platform != "linux":
@@ -222,15 +250,13 @@ def main() -> int:
     wrong_password = ""
     status, reason = "FAIL", ""
     try:
-        with tempfile.TemporaryDirectory(prefix="terminal-use-go ssh password ") as td:
+        with tempfile.TemporaryDirectory(prefix="terminal-use-go-ssh-password-") as td:
             base = Path(td)
             os.chmod(base, 0o700)
             user = getpass.getuser()
             password = "terminal-use-go-" + secrets.token_urlsafe(24)
             wrong_password = "terminal-use-go-wrong-" + secrets.token_urlsafe(24)
-            password_hash = crypt.crypt(password, crypt.mksalt(crypt.METHOD_SHA512))
-            if not password_hash:
-                raise RuntimeError("libcrypt could not generate a fixture hash")
+            password_hash = make_password_hash(base, password)
             host_key, wrong_host_key = base / "host_key", base / "wrong_host_key"
             known_hosts, wrong_known_hosts = base / "known_hosts", base / "wrong_known_hosts"
             config, ssh_config = base / "sshd_config", base / "ssh_config.json"
@@ -255,8 +281,8 @@ def main() -> int:
                     raise RuntimeError(f"failed to generate {key.name}")
 
             config.write_text("\n".join([
-                f"Port {port}", "ListenAddress 127.0.0.1", f"HostKey {host_key}",
-                f"PidFile {base / 'sshd.pid'}", "UsePAM no", "PasswordAuthentication yes",
+                f"Port {port}", "ListenAddress 127.0.0.1", f'HostKey "{host_key}"',
+                f'PidFile "{base / "sshd.pid"}"', "UsePAM no", "PasswordAuthentication yes",
                 "KbdInteractiveAuthentication no", "PubkeyAuthentication no", "StrictModes no",
                 "PermitRootLogin yes", "AllowTcpForwarding no", "X11Forwarding no", "PrintMotd no",
                 "UseDNS no", "LogLevel VERBOSE",
@@ -343,13 +369,20 @@ def main() -> int:
                 "sessionId": session_id, "pattern": "GO_MANAGED_PASSWORD_REMOTE_MARK", "timeoutMs": 15000}})
             records.append({"name": "remote MARK", "type_text": text_content(typed), "wait": text_content(waited),
                             "matched": "GO_MANAGED_PASSWORD_REMOTE_MARK" in text_content(waited)})
+            if "GO_MANAGED_PASSWORD_REMOTE_MARK" not in text_content(waited):
+                raise RuntimeError("remote MARK was not observed")
             disconnected = mcp.request("tools/call", {"name": "ssh_disconnect", "arguments": {"sessionId": session_id}})
-            records.append({"name": "managed session cleanup", "result": structured(disconnected), "text": text_content(disconnected)})
+            disconnected_data = structured(disconnected)
+            records.append({"name": "managed session cleanup", "result": disconnected_data, "text": text_content(disconnected)})
+            if disconnected_data.get("status") != "disconnected":
+                raise RuntimeError(f"managed session cleanup failed: {disconnected_data}")
 
             wrong = mcp.request("tools/call", {"name": "ssh_connect", "arguments": {"host": "wrong-password", "reuse": False, "timeoutMs": 15000}})
             wrong_data = structured(wrong)
             records.append({"name": "wrong password", "result": wrong_data, "text": text_content(wrong),
                             "expected_error": wrong_data.get("errorCode") == "authentication_failed"})
+            if wrong_data.get("errorCode") != "authentication_failed":
+                raise RuntimeError(f"wrong password classification failed: {wrong_data}")
             lookup_after_wrong = lookup_log.read_text(encoding="utf-8").count("lookup") if lookup_log.exists() else 0
             hostkey = mcp.request("tools/call", {"name": "ssh_connect", "arguments": {"host": "wrong-host-key", "reuse": False, "timeoutMs": 15000}})
             hostkey_data = structured(hostkey)
@@ -357,10 +390,16 @@ def main() -> int:
             records.append({"name": "wrong host key", "result": hostkey_data, "text": text_content(hostkey),
                             "expected_error": hostkey_data.get("errorCode") == "host_key_rejected",
                             "password_lookup_unchanged": lookup_after_hostkey == lookup_after_wrong})
+            if hostkey_data.get("errorCode") != "host_key_rejected" or lookup_after_hostkey != lookup_after_wrong:
+                raise RuntimeError(f"wrong host key check failed: {hostkey_data}")
             listed_after = mcp.request("tools/call", {"name": "ssh_list", "arguments": {}})
             records.append({"name": "managed list after failures", "result": structured(listed_after), "text": text_content(listed_after)})
-            records.append({"name": "secret process scan", "hits": secret_hits(password, pids_below(mcp.proc.pid)) +
-                            secret_hits(wrong_password, pids_below(mcp.proc.pid))})
+            if structured(listed_after).get("sessions") != []:
+                raise RuntimeError(f"failed connections left managed sessions: {structured(listed_after)}")
+            process_hits = secret_hits(password, pids_below(mcp.proc.pid)) + secret_hits(wrong_password, pids_below(mcp.proc.pid))
+            records.append({"name": "secret process scan", "hits": process_hits})
+            if process_hits:
+                raise RuntimeError(f"synthetic password found in process argv/env: {process_hits}")
             mcp.close()
             mcp = None
             if server is not None:
