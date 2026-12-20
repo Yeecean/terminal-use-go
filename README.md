@@ -1,319 +1,177 @@
 # terminal-use-go
 
-MCP server that drives real terminal sessions on Windows amd64 and native Linux
-amd64. Agents create sessions, type, press keys, wait for output, read the
-screen, resize, reset, and take screenshots. A human can attach to the same
-session in their own terminal.
+## 中文文档
 
-The implementation preserves the upstream
-[terminal-use](https://github.com/computer-agent-labs/terminal-use) v0.2.1
-contract (`df3a3d4531dbb63ece50ce534a5044bcca017c68`), including the 13 tool
-names, arguments, defaults, and embedded `tools.json`. It is a self-contained
-Go binary with no Node.js or CGO requirement at runtime.
+`terminal-use-go` 是一个 Go 编写的 MCP 终端服务。它在 Windows amd64 和原生 Linux amd64 上创建真实终端会话，支持智能体操作终端，也支持人类用户 Attach 回同一个会话继续工作。
 
-Platform support:
+项目保持上游 [terminal-use](https://github.com/computer-agent-labs/terminal-use) v0.2.1 的基础契约（`df3a3d4531dbb63ece50ce534a5044bcca017c68`），包括 13 个基础工具的名称、参数、默认值和内置 `tools.json`。运行时不需要 Node.js，也不需要 CGO。
 
-- Windows amd64: ConPTY, PowerShell, CMD, WSL, local SSH, and Windows Named Pipe
-  attach.
-- Linux amd64: Unix PTY, POSIX shells (`$SHELL`, falling back to `/bin/bash`
-  then `/bin/sh`), and Unix Domain Socket attach.
+### 平台支持
 
-The existing `terminal-use-<version>-windows-amd64.zip` remains the packaged
-Windows release. Linux is built from source with the standard Go toolchain.
+- Windows amd64：ConPTY、PowerShell、CMD、WSL、本地 SSH 和 Windows Named Pipe Attach。
+- Linux amd64：原生 Unix PTY、POSIX shell（依次使用 `$SHELL`、`/bin/bash`、`/bin/sh`）和 Unix Domain Socket Attach。
 
-## Build from source
+Windows 发布包仍由 `terminal-use-<version>-windows-amd64.zip` 提供。Linux 使用标准 Go 工具链从源码构建。
 
-Go 1.27.3 is required for the current `go.mod`.
+### 从源码构建
+
+当前 `go.mod` 要求 Go 1.27.3。
 
 ```sh
 go build ./cmd/terminal-use
 CGO_ENABLED=0 go build ./cmd/terminal-use
 ```
 
-The binary keeps the working directory as the default session `cwd` unless
-`--cwd` or a per-session `cwd` is supplied. `terminal-use skills-dir` prints the
-bundled skill directory when `skills/terminal-use/SKILL.md` exists next to the
-executable. Copy the repository's `skills/` directory next to a deployed Linux
-binary to include it.
+默认会话工作目录是进程启动目录，也可通过 `--cwd` 或每个会话的 `cwd` 指定。`terminal-use skills-dir` 会输出与可执行文件相邻的 `skills/terminal-use/SKILL.md` 所在目录。部署 Linux 二进制时，将仓库的 `skills/` 目录放在二进制旁边即可携带技能文件。
 
-Verification commands:
+已实现的基础工具共 13 个：
 
-```sh
-go vet ./...
-go test -race ./...
-```
+`terminal_batch`、`terminal_click`、`terminal_create`、`terminal_destroy`、`terminal_list`、`terminal_press`、`terminal_read`、`terminal_reset`、`terminal_resize`、`terminal_screenshot`、`terminal_scroll`、`terminal_type`、`terminal_wait`。
 
-The race detector requires CGO in the test toolchain. Product builds remain
-available with `CGO_ENABLED=0`.
+工具名称、参数、默认值和上游 v0.2.1 JSON schema 保持不变。
 
-## Tools
+### Keep-alive
 
-`terminal_batch`, `terminal_click`, `terminal_create`, `terminal_destroy`,
-`terminal_list`, `terminal_press`, `terminal_read`, `terminal_reset`,
-`terminal_resize`, `terminal_screenshot`, `terminal_scroll`, `terminal_type`,
-`terminal_wait`.
+`--keep-alive` 默认开启。开启后，仍在使用的交互式终端会保持存活，不会因为空闲清理或容量淘汰而消失，直到达到 50 个会话上限。这样可以稍后通过原会话 ID 回到同一个终端继续工作。`--keep-alive=false` 恢复空闲清理和 LRU 淘汰策略。命令会话仍可回收，显式 `exit`、`terminal_destroy` 和服务关闭始终有效。
 
-Tool names, arguments, defaults, and the upstream v0.2.1 JSON schema remain
-unchanged.
+常用参数包括 `--shell`、`--cwd`、`--cols`（默认 120）、`--rows`（默认 30）、`--scrollback`（默认 5000）、`--login` 和 `--keep-alive`。
 
-### Optional managed SSH tools
+Windows 默认 shell 是 `powershell.exe`。Linux 默认 shell 按 `$SHELL`、`/bin/bash`、`/bin/sh` 的顺序选择。显式 `--shell` 或每会话 `shell` 优先级更高。Linux 的 `--login` 使用 `-l`，命令会话使用选定 shell 的 `-c`。
 
-Managed SSH is disabled unless the server is started with an absolute
-configuration path:
+### Attach
 
-```sh
-./terminal-use --ssh-config /etc/terminal-use/ssh-hosts.json
-```
+`terminal_create` 会返回人类用户可执行的 Attach 命令。`terminal_list` 会为每个仍有监听器的交互式会话显示同一条保存的本地命令。Attach 使用数字会话 ID，标签只用于显示。
 
-With a valid configuration, the server appends `ssh_hosts`, `ssh_connect`,
-`ssh_list`, and `ssh_disconnect` to the existing 13 tools. The configuration
-is administrator-owned JSON and is loaded only at startup. It accepts direct
-hosts with `hostname`, `username`, `port`, `known_hosts_file`, and one of the
-`key`, `agent`, or `interactive` authentication modes. Password entries are
-listed but `ssh_connect` returns `unsupported_auth` for them in this batch.
-
-Example without real credentials:
-
-```json
-{
-  "version": 1,
-  "hosts": {
-    "lab-key": {
-      "hostname": "192.0.2.10",
-      "username": "operator",
-      "known_hosts_file": "/etc/terminal-use/known_hosts",
-      "auth": {"type": "key", "identity_file": "/home/operator/.ssh/id_ed25519"}
-    },
-    "lab-manual": {
-      "hostname": "192.0.2.11",
-      "username": "operator",
-      "known_hosts_file": "/etc/terminal-use/known_hosts",
-      "auth": {"type": "interactive"}
-    }
-  }
-}
-```
-
-`ssh_connect` creates a managed interactive SSH session through the shared
-session manager and Attach Hub. It reports `connecting` until a later batch
-provides a trusted connection signal; it never fabricates `connected`. Use the
-returned attach command and the existing terminal tools for interaction.
-`ssh_disconnect` only accepts session IDs created by the managed SSH layer.
-
-## stdio (local client)
-
-Windows example:
-
-```json
-{
-  "mcpServers": {
-    "terminal-use": {
-      "command": "C:\\Tools\\terminal-use\\terminal-use.exe",
-      "args": ["--cwd", "C:\\work"]
-    }
-  }
-}
-```
-
-Linux example:
-
-```json
-{
-  "mcpServers": {
-    "terminal-use": {
-      "command": "/opt/terminal-use/terminal-use",
-      "args": ["--cwd", "/home/me/work"]
-    }
-  }
-}
-```
-
-Useful flags: `--shell`, `--cwd`, `--cols` (default 120), `--rows` (default 30),
-`--scrollback` (default 5000), `--login`, `--keep-alive` (default `true`).
-Keep-alive protects live interactive shells from idle cleanup and capacity
-eviction up to the 50-session limit; `--keep-alive=false` restores the legacy
-idle and LRU policy. Command sessions remain reclaimable.
-
-On Windows, the default shell is `powershell.exe`. On Linux, the default shell
-is the executable named by `$SHELL`, then `/bin/bash`, then `/bin/sh`. An
-explicit `--shell` or per-session `shell` takes precedence. On Linux,
-`--login` starts the shell with `-l`; command sessions execute the supplied
-command through the selected shell with `-c`.
-
-## Attach (human user)
-
-`terminal_create` returns a ready-to-run command for the human user.
-`terminal_list` also prints the exact saved local attach command beside every
-live interactive session:
-
-```text
-[1 ("dev-server")] 120x30 pid=1234 shell=/bin/bash cwd=/work theme=dark idle=0s
-    attach for the human user (a POSIX shell): '/opt/terminal-use/terminal-use' attach 1 --socket '/run/user/1000/terminal-use/terminal-use-1234-1'
-```
-
-The optional `label` is shown with the numeric ID for identification. Labels
-are display-only and may be duplicated; attach commands always target the
-numeric session ID and its recorded listener path. Command sessions,
-tombstoned IDs, and sessions without an active listener do not receive an
-attach command. `terminal_list` is read-only and never starts, probes, or
-cleans attach endpoints.
-
-Windows uses a Named Pipe restricted to the process account:
+Windows 使用仅限当前进程账户的 Named Pipe：
 
 ```powershell
 & 'C:\Tools\terminal-use\terminal-use.exe' attach 1 --socket '\\.\pipe\terminal-use-1234-1'
 ```
 
-Linux uses a Unix Domain Socket in a private `0700` directory
-(`$XDG_RUNTIME_DIR/terminal-use` when the runtime directory is secure, otherwise
-`/tmp/terminal-use-<uid>`). The socket mode is `0600`, and both server and
-client verify the peer UID:
+Linux 使用私有目录中的 Unix Domain Socket。目录为 `0700`，socket 为 `0600`，服务端和客户端都会校验对端 UID。默认目录是安全的 `$XDG_RUNTIME_DIR/terminal-use`，否则使用 `/tmp/terminal-use-<uid>`：
 
 ```sh
 '/opt/terminal-use/terminal-use' attach 1 --socket '/run/user/1000/terminal-use/terminal-use-1234-1'
 ```
 
-Omit `--socket` to discover the live socket for the session. Press `Ctrl+]` to
-detach. Pass `--resize` to make the attached console's size override the
-session size; Linux propagates later window changes with `SIGWINCH`. Detaching
-leaves the interactive PTY and its process running. Run the same listed
-command again, or pass the recorded `--socket` path explicitly, to reconnect
-with the process state and screen history intact. With keep-alive enabled,
-interactive sessions are not removed by idle sweeps or capacity eviction.
-Explicit `exit`, `terminal_destroy`, and server shutdown are never bypassed.
+省略 `--socket` 会自动发现会话 socket。按 `Ctrl+]` 脱离，使用 `--resize` 让 Attach 终端尺寸覆盖会话尺寸。Linux 会通过 `SIGWINCH` 同步后续窗口变化。脱离不会关闭 PTY 或进程，之后可以使用同一命令重新连接并保留屏幕历史。服务停止、stdio EOF 或 HTTP 关闭会清理终端和 Attach endpoint。Linux stale socket 会在确认所有权和 inode 后清理。
 
-`terminal_destroy` removes the session and its attach endpoint. Stopping the
-server, including stdio EOF or HTTP shutdown, closes all terminals and attach
-endpoints. Stale Linux sockets are checked by ownership and inode before
-cleanup.
+### 13 个基础工具之外的 managed SSH
 
-## Streamable HTTP (authenticated remote access)
+managed SSH 默认关闭。只有通过绝对路径传入配置时才会注册 `ssh_hosts`、`ssh_connect`、`ssh_list` 和 `ssh_disconnect`：
 
-Linux:
+```sh
+./terminal-use --ssh-config /etc/terminal-use/ssh-hosts.json \
+  --ssh-credentials /etc/terminal-use/ssh-credentials.json
+```
+
+配置在启动时由管理员提供并严格解析。直接主机支持 `hostname`、`username`、`port`、`known_hosts_file` 和 `password`、`key`、`agent`、`interactive` 四种认证类型。自动密码认证使用单独的 credentials JSON，通过 Go SSH 客户端完成密码认证、远端 PTY、输出读取、输入转发、resize 和关闭清理。密码不会写入 argv、环境变量、终端描述或 MCP 返回值。密码认证要求 `automatic: true`、`password_ref` 和 `--ssh-credentials`。
+
+key、agent 和 interactive 模式使用固定可执行文件与参数启动 OpenSSH，并通过 managed session 和 Attach Hub 管理生命周期。它们在 MCP 返回中保持 `connecting`，直到后续终端输出或 Attach 观察到可信的连接信号。`ssh_disconnect` 只接受 managed SSH 创建的会话 ID。当前 `ssh_config_alias` 需要单独验证的 OpenSSH 配置路径，连接会被明确阻止。
+
+示例：
+
+```json
+{
+  "version": 1,
+  "hosts": {
+    "lab-password": {
+      "hostname": "192.0.2.10",
+      "port": 22,
+      "username": "operator",
+      "known_hosts_file": "/etc/terminal-use/known_hosts",
+      "auth": {"type": "password", "password_ref": "lab-password", "automatic": true}
+    },
+    "lab-key": {
+      "hostname": "192.0.2.11",
+      "username": "operator",
+      "known_hosts_file": "/etc/terminal-use/known_hosts",
+      "auth": {"type": "key", "identity_file": "/home/operator/.ssh/id_ed25519"}
+    }
+  }
+}
+```
+
+### stdio
+
+Windows：
+
+```json
+{"mcpServers":{"terminal-use":{"command":"C:\\Tools\\terminal-use\\terminal-use.exe","args":["--cwd","C:\\work"]}}}
+```
+
+Linux：
+
+```json
+{"mcpServers":{"terminal-use":{"command":"/opt/terminal-use/terminal-use","args":["--cwd","/home/me/work"]}}}
+```
+
+### Streamable HTTP
+
+HTTP 默认监听回环地址，并且必须设置非空 `TERMINAL_USE_HTTP_TOKEN`：
 
 ```sh
 export TERMINAL_USE_HTTP_TOKEN="<long random secret>"
 ./terminal-use --transport http --listen 127.0.0.1:8765
 ```
 
-Windows PowerShell:
+端点是 `http://127.0.0.1:8765/mcp`。`POST`、流式 `GET` 和 `DELETE` 都要求 `Authorization: Bearer <token>`。令牌不会记录，也不会传入子 shell。`Host` 必须匹配监听地址或 `--http-trusted-host`，浏览器 `Origin` 必须匹配 `--http-trusted-origin`。请求体超过 4 MiB 返回 `413`，并发 POST 超过 32 返回 `429`。远程部署应在 loopback 后方配置 HTTPS 反向代理。
 
-```powershell
-$env:TERMINAL_USE_HTTP_TOKEN = "<long random secret>"
-.\terminal-use.exe --transport http --listen 127.0.0.1:8765
-```
+令牌拥有运行服务账户的全部权限，同一令牌下的客户端共享一个信任域。HTTP 客户端可以在创建新的 MCP 会话后继续访问已有终端 ID，因为终端存在于服务进程中。
 
-The endpoint is `http://127.0.0.1:8765/mcp`. HTTP listens on loopback by
-default, and a missing or blank `TERMINAL_USE_HTTP_TOKEN` makes startup fail.
+### 截图和 shell 行为
 
-- Every request (`POST`, streaming `GET`, `DELETE`) requires
-  `Authorization: Bearer <token>`. The token is never logged and is never
-  passed to spawned shells.
-- `Host` must match the listen address or a host given with
-  `--http-trusted-host`. A browser `Origin`, when present, must match
-  `--http-trusted-origin`. Requests over 4 MiB are rejected with `413`, and more
-  than 32 concurrent POSTs with `429`.
-- Remote deployments should terminate HTTPS in a reverse proxy that forwards to
-  this loopback backend, passes the agreed `Host` and `Authorization` header,
-  and preserves streaming responses.
-- The token grants the same rights as the account running the server. Windows
-  permissions follow the running account; on Linux they follow the running
-  UID. There is one trust domain and no per-user separation between clients
-  sharing that token.
+`terminal_screenshot` 返回 PNG，单张最多覆盖 200,000 个单元格。Windows 使用 `%WINDIR%\\Fonts\\msyh.ttc` 作为中文回退字体。Linux 会探测 Noto Sans CJK、Noto Serif CJK、WenQuanYi、Droid Sans Fallback 和 AR PL UMing。没有 CJK 字体时仍返回有效 PNG，缺失字形不会影响 `terminal_read` 返回原始字符。
 
-Client configuration:
+命令会话结束后仍可读取最终屏幕，`terminal_reset` 配合 `hardReset: true` 可以再次运行命令。交互式 shell 退出后会被标记为 tombstone，并在下一次工具调用时报告退出信息和最后屏幕，再按需要重新创建。Attach frame 和每个订阅者队列均限制为 1 MiB，慢客户端会被断开。
 
-```json
-{
-  "mcpServers": {
-    "terminal-use-remote": {
-      "type": "http",
-      "url": "https://terminal.example.com/mcp",
-      "headers": { "Authorization": "Bearer ${TERMINAL_USE_HTTP_TOKEN}" }
-    }
-  }
-}
-```
+### 验证范围和限制
 
-Manual check with POSIX `curl`:
+已记录的 Linux 验证覆盖原生 PTY、shell、Attach、MCP、HTTP、截图和关闭路径，包含 `linux/amd64` 构建，并完成 Windows 交叉编译和 vet 检查。自动密码认证已通过隔离 SSH 服务和真实 Windows OpenSSH 远端的组件联测，覆盖正确密码、错误密码、host key 拒绝、远端命令输出、会话保持、resize 和清理。
 
-```sh
-curl -i \
-  -H "Authorization: Bearer $TERMINAL_USE_HTTP_TOKEN" \
-  -H "Content-Type: application/json" \
-  -H "Accept: application/json, text/event-stream" \
-  --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}' \
-  http://127.0.0.1:8765/mcp
-```
+仍未完成或未记录的验证包括 Windows 真机上的完整运行验收、key/agent/interactive 模式的远程端到端验收、`ProxyJump` 和 `ProxyCommand`、MFA/keyboard-interactive 专门流程、自动重连、不同 Linux 发行版和旧内核、没有 CJK 字体的发行版组合，以及恶劣网络和多系统账户场景。`go test -race ./...` 需要测试工具链支持 CGO，产品构建仍可使用 `CGO_ENABLED=0`。
 
-Rejection diagnostics (responses never echo the token or terminal contents):
+## English documentation
 
-| Status | Cause |
-| --- | --- |
-| `401` | missing, malformed, or wrong bearer token |
-| `403` | `Host` outside the allow-list or unlisted `Origin` |
-| `413` | request body over 4 MiB |
-| `429` | more than 32 concurrent POST requests |
-| `400` / `415` | malformed JSON-RPC, missing session ID, or wrong content type |
+`terminal-use-go` is a Go MCP server for real terminal sessions on Windows amd64 and native Linux amd64. Agents can create sessions, type, press keys, wait for output, read the screen, resize, reset, and take screenshots. A human can attach to the same session and continue working in the original terminal.
 
-Sessions live in the server process. An authenticated client reconnecting with
-a new MCP session can keep using an existing terminal ID. Stopping the server
-closes its terminals and attach endpoints.
+The project preserves the upstream [terminal-use](https://github.com/computer-agent-labs/terminal-use) v0.2.1 contract (`df3a3d4531dbb63ece50ce534a5044bcca017c68`), including the 13 base tool names, arguments, defaults, and embedded `tools.json`. The runtime is a self-contained Go binary with no Node.js or CGO requirement.
 
-## Screenshots
+### Supported platforms
 
-`terminal_screenshot` inlines a PNG up to 2 MiB. Larger images are written to a
-temporary file (`%TEMP%\terminal-use-*.png` on Windows, the system temp
-directory on Linux) and the response gives the path. Pass `filePath` to choose
-the output file yourself. A screenshot covers at most 200,000 cells. Click
-preview images use `terminal-use-click-preview-*.png`.
+- Windows amd64 with ConPTY, PowerShell, CMD, WSL, local SSH, and Windows Named Pipe Attach.
+- Linux amd64 with native Unix PTY, POSIX shells, and Unix Domain Socket Attach.
 
-Windows checks `%WINDIR%\Fonts\msyh.ttc` as its Chinese fallback font. Linux
-checks common Noto Sans CJK, Noto Serif CJK, WenQuanYi, Droid Sans Fallback,
-and AR PL UMing paths. If no fallback font exists, screenshots still render and
-return a valid PNG; CJK glyphs can appear missing while `terminal_read` still
-returns the exact characters.
+The Windows release remains `terminal-use-<version>-windows-amd64.zip`. Linux is built from source with the standard Go toolchain. Go 1.27.3 is required by the current `go.mod`.
 
-## Shell semantics
+### Base tools and keep-alive
 
-In an interactive shell session, a prompt or brief silence can precede command
-completion. For reliable completion checks, use a unique `terminal_wait`
-`pattern`, or run the program as a command session. On Windows, a plain
-PowerShell shell wait without a pattern can return after output becomes quiet.
+The 13 base tools are `terminal_batch`, `terminal_click`, `terminal_create`, `terminal_destroy`, `terminal_list`, `terminal_press`, `terminal_read`, `terminal_reset`, `terminal_resize`, `terminal_screenshot`, `terminal_scroll`, `terminal_type`, and `terminal_wait`. Their names, arguments, defaults, and upstream v0.2.1 JSON schema remain unchanged.
 
-Command sessions run the supplied command through the selected shell, exit when
-it finishes, and keep the final screen readable. Input, clicks, scroll,
-resize, and batch operations on an exited command return a tool error. Reads,
-screenshots, waits, and `terminal_reset` with `hardReset: true` remain
-available; hard reset runs the command again. An interactive shell that exits
-is tombstoned and auto-respawned on the next tool call, which reports the exit
-and the last screen and drops the pending input.
+`--keep-alive` is enabled by default. Live interactive sessions survive idle cleanup and capacity eviction up to the 50-session limit, so the user can return to the same session ID later. `--keep-alive=false` restores idle cleanup and LRU eviction. Explicit `exit`, `terminal_destroy`, and server shutdown still close sessions.
 
-## Common tool errors
+The default shell is `powershell.exe` on Windows. Linux selects `$SHELL`, then `/bin/bash`, then `/bin/sh`. An explicit `--shell` or per-session `shell` takes precedence. Linux `--login` uses `-l`, and command sessions run the supplied command through the selected shell with `-c`.
 
-| Message | Meaning |
-| --- | --- |
-| `Unknown sessionId N` | never created, or destroyed; call `terminal_list` |
-| `Session N ("label")'s shell exited (exit code N) ... fresh shell` | the shell died between calls; input was dropped, re-issue it |
-| `Session N ran ... exited (exit code N)` | command sessions stay exited; hard reset reruns |
-| `the foreground program has not enabled mouse tracking` | click requires a TUI with mouse mode |
-| `Nothing to scroll` | no alternate screen or mouse mode; use `terminal_read` pages |
-| `Error in terminal_wait: ...` | invalid pattern or timeout parameters; check the JSON schema |
+### Attach
 
-## Limits
+`terminal_create` returns an attach command, and `terminal_list` shows the recorded command for every live interactive session with an active listener. Windows uses a Named Pipe restricted to the process account. Linux uses a private Unix Domain Socket directory with mode `0700`, socket mode `0600`, and peer UID checks. `Ctrl+]` detaches. `--resize` enables terminal size override, and Linux propagates later window changes through `SIGWINCH`. Detaching leaves the PTY and process running, so the same command can reconnect with the process state and screen history intact.
 
-- One snapshot may cover at most 1,000,000 cells; one screenshot at most
-  200,000 cells. Larger requests fail instead of truncating silently.
-- Attach frames and per-subscriber queues are bounded at 1 MiB. A slow attach
-  client is disconnected so the PTY and other clients keep flowing.
+### Managed SSH
 
-## Verification scope
+Managed SSH is optional and enabled only with an absolute configuration path. It adds `ssh_hosts`, `ssh_connect`, `ssh_list`, and `ssh_disconnect` to the 13 base tools.
 
-Windows release acceptance covers stdio and HTTP tools, PowerShell and CMD,
-WSL and Vim, loopback SSH, attach, and authentication rejection paths. Linux
-verification covers the native PTY, shell, attach, MCP, HTTP, screenshot, and
-shutdown paths on `linux/amd64`, plus Windows cross-compilation and vet checks.
-See `workdocs/building/` and `workdocs/audits/` for the commands and recorded
-results. Windows true-host revalidation, remote hosts, hostile networks,
-physical multi-account scenarios, and Linux cross-distribution coverage remain
-outside the recorded evidence.
+Direct hosts support `hostname`, `username`, `port`, `known_hosts_file`, and `password`, `key`, `agent`, or `interactive` authentication. Automatic password authentication is implemented through a separate administrator-owned credentials JSON and the Go SSH client. It performs strict known_hosts verification, remote PTY setup, input/output forwarding, resize, and cleanup. Password material is kept out of argv, environment variables, terminal descriptors, and MCP results. Password hosts require `automatic: true`, `password_ref`, and `--ssh-credentials`.
+
+Key, agent, and interactive modes use a fixed OpenSSH executable and argv under the managed session and Attach Hub lifecycle. Their MCP result remains `connecting` until a later terminal output or Attach observation provides a trusted connection signal. `ssh_disconnect` accepts only managed SSH session IDs. `ssh_config_alias` remains explicitly blocked until a separately verified OpenSSH configuration path is available.
+
+### stdio, HTTP, and screenshots
+
+Use `./terminal-use --transport http --listen 127.0.0.1:8765` with a non-empty `TERMINAL_USE_HTTP_TOKEN` for Streamable HTTP. Every `POST`, streaming `GET`, and `DELETE` requires a bearer token. The token is never logged or passed to spawned shells. Host and Origin allow-lists are enforced, bodies over 4 MiB return `413`, and more than 32 concurrent POSTs return `429`. The token grants the server account’s rights within one shared trust domain.
+
+Screenshots return valid PNG data and support platform font fallback. Windows checks `%WINDIR%\\Fonts\\msyh.ttc`. Linux checks common Noto Sans CJK, Noto Serif CJK, WenQuanYi, Droid Sans Fallback, and AR PL UMing paths. If no CJK font exists, the PNG remains valid while missing glyphs may appear blank. `terminal_read` still returns the exact characters.
+
+### Verification scope and limitations
+
+Recorded Linux verification covers native PTY, shell, Attach, MCP, HTTP, screenshots, and shutdown, together with `linux/amd64` builds and Windows cross-compilation and vet checks. Automatic password authentication has been exercised against an isolated SSH service and a real Windows OpenSSH component test, covering correct and incorrect passwords, host-key rejection, remote command output, session persistence, resize, and cleanup.
+
+Recorded gaps include full Windows native runtime acceptance, remote end-to-end tests for key/agent/interactive modes, `ProxyJump`, `ProxyCommand`, dedicated MFA or keyboard-interactive flows, automatic reconnect, multiple Linux distributions and older kernels, no-CJK-font environments, hostile networks, and physical multi-account scenarios. `go test -race ./...` requires CGO support in the test toolchain, while product builds remain available with `CGO_ENABLED=0`.
