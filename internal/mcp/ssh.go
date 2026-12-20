@@ -82,6 +82,7 @@ type sshServer struct {
 	launcher               *sshpkg.Launcher
 	credentials            *sshpkg.CredentialProvider
 	executable             string
+	helperExecutable       string
 	cols, rows, scrollback int
 	theme                  string
 	entries                map[int]sshEntry
@@ -119,6 +120,10 @@ func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
 	exe, err = filepath.Abs(exe)
 	if err != nil {
 		return fmt.Errorf("resolve OpenSSH client: %w", err)
+	}
+	helperExecutable, err := sshpkg.HelperExecutable()
+	if err != nil {
+		return fmt.Errorf("resolve terminal-use askpass helper: %w", err)
 	}
 	launcher, err := sshpkg.NewLauncher(exe)
 	if err != nil {
@@ -160,7 +165,7 @@ func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
 	for _, tool := range tools {
 		t[tool.Name] = tool
 	}
-	state := &sshServer{manager: s.sessions, hub: s.attach, config: cfg, launcher: launcher, credentials: provider, executable: exe, cols: s.defaults.Cols, rows: s.defaults.Rows, scrollback: s.defaults.Scrollback, theme: s.defaults.Theme, entries: map[int]sshEntry{}, byAlias: map[string]int{}}
+	state := &sshServer{manager: s.sessions, hub: s.attach, config: cfg, launcher: launcher, credentials: provider, executable: exe, helperExecutable: helperExecutable, cols: s.defaults.Cols, rows: s.defaults.Rows, scrollback: s.defaults.Scrollback, theme: s.defaults.Theme, entries: map[int]sshEntry{}, byAlias: map[string]int{}}
 	for _, name := range []string{"ssh_hosts", "ssh_connect", "ssh_list", "ssh_disconnect"} {
 		if t[name] == nil {
 			return fmt.Errorf("missing SSH tool schema %q", name)
@@ -263,7 +268,8 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 	}
 	sess, err := s.manager.CreateManaged(connectCtx, create)
 	if err != nil {
-		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: false, ErrorCode: "launch_failed", Diagnostic: "SSH session could not be started"}, nil
+		code, diagnostic := sshFailureClassification(err)
+		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: false, ErrorCode: code, Diagnostic: diagnostic}, nil
 	}
 	path, err := s.hub.Start(sess.ID())
 	if err != nil {
@@ -315,7 +321,7 @@ func (s *sshServer) passwordStart(spec terminal.ProcessSpec, host sshpkg.Host, p
 		if err != nil {
 			return nil, nil, err
 		}
-		spec.Env = broker.Env(s.executable)
+		spec.Env = broker.Env(s.helperExecutable)
 		term, err := terminal.StartProcessSpec(spec)
 		if err != nil {
 			_ = broker.Close()
@@ -337,20 +343,35 @@ func waitSSHAuthentication(ctx context.Context, term *terminal.Terminal) error {
 				return nil
 			}
 			if strings.Contains(line, "Host key verification failed") {
-				return errors.New("host key verification failed")
+				return &sshReadyError{code: "host_key_rejected", diagnostic: "SSH host key was not accepted"}
 			}
 			if strings.Contains(line, "Permission denied") || strings.Contains(line, "Too many authentication failures") {
-				return errors.New("SSH authentication failed")
+				return &sshReadyError{code: "authentication_failed", diagnostic: "SSH authentication failed"}
 			}
 		}
 		select {
 		case <-term.Done():
-			return errors.New("SSH authentication failed")
+			return &sshReadyError{code: "authentication_failed", diagnostic: "SSH authentication failed"}
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-term.Activity():
 		}
 	}
+}
+
+type sshReadyError struct {
+	code       string
+	diagnostic string
+}
+
+func (e *sshReadyError) Error() string { return e.diagnostic }
+
+func sshFailureClassification(err error) (string, string) {
+	var readyErr *sshReadyError
+	if errors.As(err, &readyErr) {
+		return readyErr.code, readyErr.diagnostic
+	}
+	return "launch_failed", "SSH session could not be started"
 }
 
 func (s *sshServer) connectResult(id int, alias string, reused bool) sshConnectResult {

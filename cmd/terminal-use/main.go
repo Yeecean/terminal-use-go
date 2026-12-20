@@ -25,7 +25,7 @@ import (
 )
 
 func main() {
-	if os.Getenv("TERMINAL_USE_ASKPASS_HELPER") == "1" {
+	if sshpkg.IsAskpassHelperProcess() {
 		if err := sshpkg.RunAskpassHelper(); err != nil {
 			// Keep helper diagnostics generic: prompts and broker responses are
 			// never written to stderr by this process.

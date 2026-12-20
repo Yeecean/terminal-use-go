@@ -2,7 +2,7 @@
 
 - 类型：Building
 - 日期：2026-12-20
-- 状态：**P0 BLOCKED**；本次提交只固化真实验证结果和阻断门禁，没有把普通 password 验收标成通过。
+- 状态：**修复前历史记录：P0 BLOCKED**；当前修复结果见 [ssh-password-fix.md](ssh-password-fix.md)。本记录保留修复前真实验证结果和阻断门禁，没有把普通 password 验收标成通过。
 
 ## 范围
 
@@ -22,7 +22,7 @@ python3 tests/ssh/p0_probe.py
 
 ## 阻断原因
 
-当前 managed SSH 代码在 [internal/mcp/ssh.go](../../internal/mcp/ssh.go) 的 `passwordStart` 中调用：
+修复前的 managed SSH 代码在 [internal/mcp/ssh.go](../../internal/mcp/ssh.go) 的 `passwordStart` 中调用：
 
 ```go
 spec.Env = broker.Env(s.executable)
@@ -34,9 +34,9 @@ spec.Env = broker.Env(s.executable)
 
 ## 未完成与下一步
 
-- 尚未修复 `SSH_ASKPASS` helper 可执行文件路径。
+- 修复前尚未设置正确的 `SSH_ASKPASS` helper 可执行文件路径；该项现由 [ssh-password-fix.md](ssh-password-fix.md) 记录。
 - 尚未完成 managed MCP session 的真实 password 成功、失败分类和远端标记验收。
-- 尚未执行本任务要求的 `go test -race ./...`、`go vet ./...`、Linux build 和 Windows cross-build；不能将它们写成通过。
+- 修复前尚未执行本任务要求的 `go test -race ./...`、`go vet ./...`、Linux build 和 Windows cross-build；修复后的结果见 [ssh-password-fix.md](ssh-password-fix.md)。
 - Windows 仍按现有设计为 BLOCKED：没有 Named Pipe、ACL、Windows OpenSSH 强制 Askpass 或真机证据。
 
 本记录对应本地提交；没有 push，也没有切换分支。

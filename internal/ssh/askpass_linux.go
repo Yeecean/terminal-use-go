@@ -76,9 +76,9 @@ func newPlatformAskpass(password, target, purpose string, ttl time.Duration) (as
 	return b, nil
 }
 
-func (b *linuxAskpass) env(executable string) map[string]string {
+func (b *linuxAskpass) env(helperExecutable string) map[string]string {
 	return map[string]string{
-		"SSH_ASKPASS":         executable,
+		"SSH_ASKPASS":         helperExecutable,
 		"SSH_ASKPASS_REQUIRE": "force",
 		"LC_ALL":              "C",
 		"DISPLAY":             "",

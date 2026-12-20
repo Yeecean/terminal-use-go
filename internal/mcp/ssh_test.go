@@ -168,7 +168,7 @@ func newSSHTestState(t *testing.T, server *Server, configPath string) *sshServer
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &sshServer{manager: server.sessions, hub: server.attach, config: cfg, launcher: launcher, executable: exe, cols: 80, rows: 24, scrollback: 100, theme: "dark", entries: map[int]sshEntry{}, byAlias: map[string]int{}}
+	return &sshServer{manager: server.sessions, hub: server.attach, config: cfg, launcher: launcher, executable: exe, helperExecutable: exe, cols: 80, rows: 24, scrollback: 100, theme: "dark", entries: map[int]sshEntry{}, byAlias: map[string]int{}}
 }
 
 func containsArg(args []string, want string) bool {
