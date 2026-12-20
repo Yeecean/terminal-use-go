@@ -47,6 +47,7 @@ type State uint8
 const (
 	StateUnknown State = iota
 	StateConnecting
+	StateConnected
 	StateDisconnected
 )
 
@@ -70,6 +71,9 @@ type ManagedCreate struct {
 	Identity  ManagedIdentity
 	InputMode InputMode
 	Start     func(context.Context) (*terminal.Terminal, func() error, error)
+	// Ready is called after the process starts and before it becomes visible as
+	// a session. A successful return is the launcher's real connection evidence.
+	Ready func(context.Context, *terminal.Terminal) error
 }
 
 type Options struct {
@@ -450,6 +454,13 @@ func (m *Manager) CreateManaged(ctx context.Context, create ManagedCreate) (*Ses
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(err, term.Close(), runCleanup(cleanup))
 	}
+	connected := false
+	if create.Ready != nil {
+		if err := create.Ready(ctx, term); err != nil {
+			return nil, errors.Join(err, term.Close(), runCleanup(cleanup))
+		}
+		connected = true
+	}
 
 	m.mu.Lock()
 	if m.closed {
@@ -464,6 +475,9 @@ func (m *Manager) CreateManaged(ctx context.Context, create ManagedCreate) (*Ses
 	id := m.nextID
 	m.nextID++
 	s := newSession(m, id, create.Label, terminal.Config{}, term, create.Kind, create.Restart, create.InputMode, create.Identity, cleanup)
+	if connected {
+		s.state = StateConnected
+	}
 	m.sessions[id] = s
 	m.signalLocked()
 	m.mu.Unlock()

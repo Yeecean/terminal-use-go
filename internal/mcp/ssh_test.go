@@ -53,6 +53,19 @@ func writeSSHConfig(t *testing.T) string {
 	return configPath
 }
 
+func writeSSHCredentials(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "credentials.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"passwords":{"pw":"synthetic-password"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestConfigureSSHKeepsBaselineWithoutConfig(t *testing.T) {
 	server := newSSHTestServer(t)
 	if got := len(server.tools); got != 13 {
@@ -66,12 +79,12 @@ func TestConfigureSSHKeepsBaselineWithoutConfig(t *testing.T) {
 	}
 }
 
-func TestConfigureSSHRegistersToolsAndBlocksPassword(t *testing.T) {
+func TestConfigureSSHRegistersToolsAndSupportsPasswordConfiguration(t *testing.T) {
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("OpenSSH client unavailable")
 	}
 	server := newSSHTestServer(t)
-	if err := ConfigureSSH(server, writeSSHConfig(t)); err != nil {
+	if err := ConfigureSSH(server, writeSSHConfig(t), writeSSHCredentials(t)); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(server.tools); got != 17 {
@@ -96,15 +109,19 @@ func TestConfigureSSHRegistersToolsAndBlocksPassword(t *testing.T) {
 		t.Fatalf("host result leaked configuration detail: %s", raw)
 	}
 
-	_, result, err := state.connect(context.Background(), nil, sshConnectArgs{Host: "password"})
+	spec, err := state.launchSpec(state.config.Hosts["password"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Status != "failed" || result.ErrorCode != "unsupported_auth" || !result.Blocked {
-		t.Fatalf("password result = %#v", result)
+	if !containsArg(spec.Args, "PreferredAuthentications=password") || !spec.Interactive {
+		t.Fatalf("password launch spec = %#v", spec)
 	}
-	if got := len(server.sessions.List()); got != 0 {
-		t.Fatalf("password created %d sessions", got)
+}
+
+func TestConfigureSSHRequiresCredentialsForAutomaticPassword(t *testing.T) {
+	server := newSSHTestServer(t)
+	if err := ConfigureSSH(server, writeSSHConfig(t)); err == nil || !strings.Contains(err.Error(), "--ssh-credentials") {
+		t.Fatalf("missing credentials error = %v", err)
 	}
 }
 
@@ -152,4 +169,13 @@ func newSSHTestState(t *testing.T, server *Server, configPath string) *sshServer
 		t.Fatal(err)
 	}
 	return &sshServer{manager: server.sessions, hub: server.attach, config: cfg, launcher: launcher, executable: exe, cols: 80, rows: 24, scrollback: 100, theme: "dark", entries: map[int]sshEntry{}, byAlias: map[string]int{}}
+}
+
+func containsArg(args []string, want string) bool {
+	for _, arg := range args {
+		if arg == want {
+			return true
+		}
+	}
+	return false
 }

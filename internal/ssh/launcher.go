@@ -115,6 +115,9 @@ type AuthSpec struct {
 	Mode         AuthMode
 	IdentityFile string
 	AgentSocket  string
+	// PasswordAskpass authorizes the fixed broker/helper mode. It carries no
+	// password and cannot be set by an MCP request.
+	PasswordAskpass bool
 }
 
 // LaunchSpec contains only non-secret, administrator-validated launch data.
@@ -198,7 +201,10 @@ func (l *Launcher) BuildArgs(spec LaunchSpec) ([]string, error) {
 		}
 		args = append(args, "-o", "BatchMode=no")
 	case AuthPassword:
-		return nil, &Error{Kind: ErrorPasswordForbidden, Field: "auth.mode"}
+		if !spec.Auth.PasswordAskpass {
+			return nil, &Error{Kind: ErrorPasswordForbidden, Field: "auth.mode"}
+		}
+		args = append(args, "-o", "PreferredAuthentications=password", "-o", "PubkeyAuthentication=no", "-o", "KbdInteractiveAuthentication=no", "-o", "PasswordAuthentication=yes", "-o", "BatchMode=no", "-o", "LogLevel=VERBOSE")
 	default:
 		return nil, &Error{Kind: ErrorUnsupportedAuth, Field: "auth.mode"}
 	}

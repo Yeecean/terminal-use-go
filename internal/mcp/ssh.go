@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -79,6 +80,7 @@ type sshServer struct {
 	hub                    *attach.Hub
 	config                 *sshpkg.Config
 	launcher               *sshpkg.Launcher
+	credentials            *sshpkg.CredentialProvider
 	executable             string
 	cols, rows, scrollback int
 	theme                  string
@@ -99,7 +101,7 @@ func registerSSH[In, Out any](s *Server, tool *sdk.Tool, handler sdk.ToolHandler
 // ConfigureSSH loads the explicitly requested SSH configuration and appends
 // exactly the four SSH tools. An empty path deliberately leaves the baseline
 // tools untouched.
-func ConfigureSSH(s *Server, path string) error {
+func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
 	if s == nil {
 		return errors.New("MCP server is required")
 	}
@@ -122,6 +124,34 @@ func ConfigureSSH(s *Server, path string) error {
 	if err != nil {
 		return err
 	}
+	var provider *sshpkg.CredentialProvider
+	needsCredentials := false
+	for _, host := range cfg.Hosts {
+		if host.Auth.Type == "password" && host.Auth.Automatic {
+			needsCredentials = true
+			break
+		}
+	}
+	credentialPath := ""
+	if len(credentialPaths) > 1 {
+		return errors.New("only one ssh credentials path is allowed")
+	}
+	if len(credentialPaths) == 1 {
+		credentialPath = credentialPaths[0]
+	}
+	if needsCredentials && credentialPath == "" {
+		return errors.New("automatic password hosts require --ssh-credentials")
+	}
+	if credentialPath != "" {
+		credentials, loadErr := sshpkg.LoadCredentials(credentialPath)
+		if loadErr != nil {
+			return loadErr
+		}
+		provider, err = sshpkg.NewCredentialProvider(credentials)
+		if err != nil {
+			return err
+		}
+	}
 	t := make(map[string]*sdk.Tool)
 	var tools []*sdk.Tool
 	if err := json.Unmarshal(sshToolJSON, &tools); err != nil {
@@ -130,7 +160,7 @@ func ConfigureSSH(s *Server, path string) error {
 	for _, tool := range tools {
 		t[tool.Name] = tool
 	}
-	state := &sshServer{manager: s.sessions, hub: s.attach, config: cfg, launcher: launcher, executable: exe, cols: s.defaults.Cols, rows: s.defaults.Rows, scrollback: s.defaults.Scrollback, theme: s.defaults.Theme, entries: map[int]sshEntry{}, byAlias: map[string]int{}}
+	state := &sshServer{manager: s.sessions, hub: s.attach, config: cfg, launcher: launcher, credentials: provider, executable: exe, cols: s.defaults.Cols, rows: s.defaults.Rows, scrollback: s.defaults.Scrollback, theme: s.defaults.Theme, entries: map[int]sshEntry{}, byAlias: map[string]int{}}
 	for _, name := range []string{"ssh_hosts", "ssh_connect", "ssh_list", "ssh_disconnect"} {
 		if t[name] == nil {
 			return fmt.Errorf("missing SSH tool schema %q", name)
@@ -171,8 +201,8 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 	if !ok {
 		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "unknown_host", Diagnostic: "host is not configured"}, nil
 	}
-	if host.Auth.Type == "password" {
-		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "unsupported_auth", Diagnostic: "blocked: password authentication is unsupported in this SSH MCP batch"}, nil
+	if host.Auth.Type == "password" && !host.Auth.Automatic {
+		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "unsupported_auth", Diagnostic: "password authentication must be automatic or interactive"}, nil
 	}
 	if host.SSHConfigAlias != "" {
 		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "blocked", Diagnostic: "blocked: ssh_config_alias requires a separately verified OpenSSH config path"}, nil
@@ -219,7 +249,19 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 		}
 		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: code, Diagnostic: "blocked: SSH launch validation failed"}, nil
 	}
-	sess, err := s.manager.CreateManaged(connectCtx, session.ManagedCreate{Label: a.Label, Kind: session.KindManagedSSH, Restart: session.RestartNever, Process: spec, Identity: session.ManagedIdentity{Alias: a.Host, Host: host.Hostname, AuthType: host.Auth.Type}})
+	create := session.ManagedCreate{Label: a.Label, Kind: session.KindManagedSSH, Restart: session.RestartNever, Process: spec, Identity: session.ManagedIdentity{Alias: a.Host, Host: host.Hostname, AuthType: host.Auth.Type}}
+	if host.Auth.Type == "password" {
+		if s.credentials == nil {
+			return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "missing_credentials", Diagnostic: "automatic password credentials are unavailable"}, nil
+		}
+		password, lookupErr := s.credentials.PasswordFor(host, func(sshpkg.Host) bool { return true })
+		if lookupErr != nil {
+			return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "missing_credentials", Diagnostic: "automatic password credentials are unavailable"}, nil
+		}
+		create.Start = s.passwordStart(spec, host, password)
+		create.Ready = waitSSHAuthentication
+	}
+	sess, err := s.manager.CreateManaged(connectCtx, create)
 	if err != nil {
 		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: false, ErrorCode: "launch_failed", Diagnostic: "SSH session could not be started"}, nil
 	}
@@ -234,8 +276,13 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 		s.byAlias[a.Host] = sess.ID()
 	}
 	s.mu.Unlock()
+	status := "connecting"
 	diagnostic := "authentication/connection completion is not asserted; use the attach command and existing terminal tools"
-	return nil, sshConnectResult{SessionID: sess.ID(), Host: a.Host, Status: "connecting", Reused: false, Attach: humanAttachNotice(s.executable, sess.ID(), path), Diagnostic: diagnostic}, nil
+	if host.Auth.Type == "password" {
+		status = "connected"
+		diagnostic = "OpenSSH reported successful password authentication"
+	}
+	return nil, sshConnectResult{SessionID: sess.ID(), Host: a.Host, Status: status, Reused: false, Attach: humanAttachNotice(s.executable, sess.ID(), path), Diagnostic: diagnostic}, nil
 }
 
 func (s *sshServer) launchSpec(h sshpkg.Host) (terminal.ProcessSpec, error) {
@@ -250,12 +297,60 @@ func (s *sshServer) launchSpec(h sshpkg.Host) (terminal.ProcessSpec, error) {
 			return terminal.ProcessSpec{}, errors.New("SSH agent is unavailable")
 		}
 	}
+	if mode == sshpkg.AuthPassword {
+		auth.PasswordAskpass = true
+	}
 	target := sshpkg.Target{Hostname: h.Hostname, Username: h.Username, Port: h.Port}
 	args, err := s.launcher.BuildArgs(sshpkg.LaunchSpec{Target: target, Auth: auth, KnownHostsFile: h.KnownHostsFile})
 	if err != nil {
 		return terminal.ProcessSpec{}, err
 	}
 	return terminal.ProcessSpec{Executable: s.executable, Args: args, Cols: s.cols, Rows: s.rows, Scrollback: s.scrollback, Theme: s.theme, Interactive: true}, nil
+}
+
+func (s *sshServer) passwordStart(spec terminal.ProcessSpec, host sshpkg.Host, password string) func(context.Context) (*terminal.Terminal, func() error, error) {
+	return func(ctx context.Context) (*terminal.Terminal, func() error, error) {
+		target := host.Username + "@" + host.Hostname
+		broker, err := sshpkg.NewAskpassBroker(password, target, time.Duration(host.AuthTimeoutSeconds)*time.Second)
+		if err != nil {
+			return nil, nil, err
+		}
+		spec.Env = broker.Env(s.executable)
+		term, err := terminal.StartProcessSpec(spec)
+		if err != nil {
+			_ = broker.Close()
+			return nil, nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			_ = term.Close()
+			_ = broker.Close()
+			return nil, nil, err
+		}
+		return term, broker.Close, nil
+	}
+}
+
+func waitSSHAuthentication(ctx context.Context, term *terminal.Terminal) error {
+	for {
+		for _, line := range term.Screen() {
+			if strings.Contains(line, "Authenticated to ") && strings.Contains(line, "using \"password\"") {
+				return nil
+			}
+			if strings.Contains(line, "Host key verification failed") {
+				return errors.New("host key verification failed")
+			}
+			if strings.Contains(line, "Permission denied") || strings.Contains(line, "Too many authentication failures") {
+				return errors.New("SSH authentication failed")
+			}
+		}
+		select {
+		case <-term.Done():
+			return errors.New("SSH authentication failed")
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-term.Activity():
+		}
+	}
 }
 
 func (s *sshServer) connectResult(id int, alias string, reused bool) sshConnectResult {
@@ -276,6 +371,9 @@ func sshStatus(state session.State) string {
 	}
 	if state == session.StateConnecting {
 		return "connecting"
+	}
+	if state == session.StateConnected {
+		return "connected"
 	}
 	return "unknown"
 }
