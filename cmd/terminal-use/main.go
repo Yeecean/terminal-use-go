@@ -64,9 +64,11 @@ func run() error {
 	fs.BoolVar(&help, "help", false, "Show help")
 	fs.BoolVar(&help, "h", false, "Show help")
 	var transport, listen string
+	var sshConfigPath string
 	var trustedHosts, trustedOrigins []string
 	fs.StringVar(&transport, "transport", "stdio", "Transport: stdio or http")
 	fs.StringVar(&listen, "listen", "127.0.0.1:8765", "HTTP listen address (loopback by default)")
+	fs.StringVar(&sshConfigPath, "ssh-config", "", "Enable managed SSH tools using this absolute JSON configuration")
 	fs.Func("http-trusted-host", "Additional accepted Host header (repeatable)", func(value string) error {
 		trustedHosts = append(trustedHosts, value)
 		return nil
@@ -106,6 +108,11 @@ func run() error {
 	server, err := product.New(manager, cfg, hub)
 	if err != nil {
 		_ = manager.Close()
+		return err
+	}
+	if err := product.ConfigureSSH(server, sshConfigPath); err != nil {
+		_ = manager.Close()
+		hub.Close()
 		return err
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

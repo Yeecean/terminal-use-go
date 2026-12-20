@@ -1,0 +1,155 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"terminal-use-go/internal/attach"
+	"terminal-use-go/internal/session"
+	sshpkg "terminal-use-go/internal/ssh"
+	"terminal-use-go/internal/terminal"
+)
+
+func newSSHTestServer(t *testing.T) *Server {
+	t.Helper()
+	manager, err := session.New(session.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := attach.NewHub(manager)
+	t.Cleanup(func() {
+		hub.Close()
+		_ = manager.Close()
+	})
+	server, err := New(manager, terminal.Config{Cols: 80, Rows: 24, Scrollback: 100}, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
+}
+
+func writeSSHConfig(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "ssh-config.json")
+	known := filepath.Join(dir, "known-hosts")
+	identity := filepath.Join(dir, "private-key")
+	knownJSON, _ := json.Marshal(filepath.ToSlash(known))
+	identityJSON, _ := json.Marshal(filepath.ToSlash(identity))
+	data := `{"version":1,"hosts":{
+		"manual":{"hostname":"manual.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"interactive"}},
+		"agent":{"hostname":"agent.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"agent"}},
+		"key":{"hostname":"key.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"key","identity_file":` + string(identityJSON) + `}},
+		"password":{"hostname":"password.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"password","password_ref":"pw","automatic":true}}
+	}}`
+	if err := os.WriteFile(configPath, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return configPath
+}
+
+func TestConfigureSSHKeepsBaselineWithoutConfig(t *testing.T) {
+	server := newSSHTestServer(t)
+	if got := len(server.tools); got != 13 {
+		t.Fatalf("baseline tool count = %d, want 13", got)
+	}
+	if err := ConfigureSSH(server, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(server.tools); got != 13 {
+		t.Fatalf("tool count after empty config = %d, want 13", got)
+	}
+}
+
+func TestConfigureSSHRegistersToolsAndBlocksPassword(t *testing.T) {
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("OpenSSH client unavailable")
+	}
+	server := newSSHTestServer(t)
+	if err := ConfigureSSH(server, writeSSHConfig(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(server.tools); got != 17 {
+		t.Fatalf("configured tool count = %d, want 17", got)
+	}
+	for _, name := range []string{"ssh_hosts", "ssh_connect", "ssh_list", "ssh_disconnect"} {
+		if server.tools[name] == nil {
+			t.Fatalf("missing tool %q", name)
+		}
+	}
+
+	state := newSSHTestState(t, server, writeSSHConfig(t))
+	_, hosts, err := state.hosts(context.Background(), nil, struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hosts.Hosts) != 4 || hosts.Hosts[0].Alias != "agent" || hosts.Hosts[3].Alias != "password" {
+		t.Fatalf("hosts = %#v, want sorted aliases", hosts.Hosts)
+	}
+	raw, _ := json.Marshal(hosts)
+	if strings.Contains(string(raw), "private key") || strings.Contains(string(raw), "known hosts") || strings.Contains(string(raw), "password_ref") {
+		t.Fatalf("host result leaked configuration detail: %s", raw)
+	}
+
+	_, result, err := state.connect(context.Background(), nil, sshConnectArgs{Host: "password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != "failed" || result.ErrorCode != "unsupported_auth" || !result.Blocked {
+		t.Fatalf("password result = %#v", result)
+	}
+	if got := len(server.sessions.List()); got != 0 {
+		t.Fatalf("password created %d sessions", got)
+	}
+}
+
+func TestSSHLaunchSpecSupportsKeyAgentAndInteractive(t *testing.T) {
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("OpenSSH client unavailable")
+	}
+	server := newSSHTestServer(t)
+	state := newSSHTestState(t, server, writeSSHConfig(t))
+	t.Setenv("SSH_AUTH_SOCK", filepath.Join(t.TempDir(), "agent.sock"))
+	for _, alias := range []string{"key", "agent", "manual"} {
+		t.Run(alias, func(t *testing.T) {
+			spec, err := state.launchSpec(state.config.Hosts[alias])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !spec.Interactive || spec.Executable == "" || len(spec.Args) == 0 {
+				t.Fatalf("launch spec = %#v", spec)
+			}
+			for _, arg := range spec.Args {
+				if strings.Contains(arg, "password") {
+					t.Fatalf("launch args contain password material: %#v", spec.Args)
+				}
+			}
+		})
+	}
+}
+
+func newSSHTestState(t *testing.T, server *Server, configPath string) *sshServer {
+	t.Helper()
+	cfg, err := sshpkg.LoadConfig(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Skip("OpenSSH client unavailable")
+	}
+	exe, err = filepath.Abs(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	launcher, err := sshpkg.NewLauncher(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &sshServer{manager: server.sessions, hub: server.attach, config: cfg, launcher: launcher, executable: exe, cols: 80, rows: 24, scrollback: 100, theme: "dark", entries: map[int]sshEntry{}, byAlias: map[string]int{}}
+}

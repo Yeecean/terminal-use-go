@@ -56,6 +56,50 @@ available with `CGO_ENABLED=0`.
 Tool names, arguments, defaults, and the upstream v0.2.1 JSON schema remain
 unchanged.
 
+### Optional managed SSH tools
+
+Managed SSH is disabled unless the server is started with an absolute
+configuration path:
+
+```sh
+./terminal-use --ssh-config /etc/terminal-use/ssh-hosts.json
+```
+
+With a valid configuration, the server appends `ssh_hosts`, `ssh_connect`,
+`ssh_list`, and `ssh_disconnect` to the existing 13 tools. The configuration
+is administrator-owned JSON and is loaded only at startup. It accepts direct
+hosts with `hostname`, `username`, `port`, `known_hosts_file`, and one of the
+`key`, `agent`, or `interactive` authentication modes. Password entries are
+listed but `ssh_connect` returns `unsupported_auth` for them in this batch.
+
+Example without real credentials:
+
+```json
+{
+  "version": 1,
+  "hosts": {
+    "lab-key": {
+      "hostname": "192.0.2.10",
+      "username": "operator",
+      "known_hosts_file": "/etc/terminal-use/known_hosts",
+      "auth": {"type": "key", "identity_file": "/home/operator/.ssh/id_ed25519"}
+    },
+    "lab-manual": {
+      "hostname": "192.0.2.11",
+      "username": "operator",
+      "known_hosts_file": "/etc/terminal-use/known_hosts",
+      "auth": {"type": "interactive"}
+    }
+  }
+}
+```
+
+`ssh_connect` creates a managed interactive SSH session through the shared
+session manager and Attach Hub. It reports `connecting` until a later batch
+provides a trusted connection signal; it never fabricates `connected`. Use the
+returned attach command and the existing terminal tools for interaction.
+`ssh_disconnect` only accepts session IDs created by the managed SSH layer.
+
 ## stdio (local client)
 
 Windows example:
