@@ -73,13 +73,17 @@ func Start(config Config) (*Terminal, error) {
 	if err != nil {
 		return nil, err
 	}
-	platform, err := startPlatform(cmd, config.Cols, config.Rows)
+	return startCommand(cmd, config.Cols, config.Rows, config.Scrollback, config.Theme, config.Command != nil)
+}
+
+func startCommand(cmd *exec.Cmd, cols, rows, scrollback int, theme string, isCommand bool) (*Terminal, error) {
+	platform, err := startPlatform(cmd, cols, rows)
 	if err != nil {
 		return nil, err
 	}
-	screen := vt.NewEmulator(config.Cols, config.Rows)
-	screen.SetScrollbackMaxLines(config.Scrollback)
-	t := &Terminal{terminalPlatform: platform, cmd: cmd, emu: screen, activity: make(chan struct{}), isCommand: config.Command != nil, theme: config.Theme, scrollback: config.Scrollback, writes: make(chan writeRequest, 256), stopWrites: make(chan struct{}), readDone: make(chan struct{}), processDone: make(chan struct{}), writerDone: make(chan struct{}), done: make(chan struct{})}
+	screen := vt.NewEmulator(cols, rows)
+	screen.SetScrollbackMaxLines(scrollback)
+	t := &Terminal{terminalPlatform: platform, cmd: cmd, emu: screen, activity: make(chan struct{}), isCommand: isCommand, theme: theme, scrollback: scrollback, writes: make(chan writeRequest, 256), stopWrites: make(chan struct{}), readDone: make(chan struct{}), processDone: make(chan struct{}), writerDone: make(chan struct{}), done: make(chan struct{})}
 	go t.readLoop()
 	go t.writeLoop()
 	go t.waitLoop()
