@@ -132,7 +132,7 @@ export TERMINAL_USE_HTTP_TOKEN="<long random secret>"
 
 已记录的 Linux 验证覆盖原生 PTY、shell、Attach、MCP、HTTP、截图和关闭路径，包含 `linux/amd64` 构建，并完成 Windows 交叉编译和 vet 检查。自动密码认证已通过隔离 SSH 服务和真实 Windows OpenSSH 远端的组件联测，覆盖正确密码、错误密码、host key 拒绝、远端命令输出、会话保持、resize 和清理。
 
-仍未完成或未记录的验证包括 Windows 真机上的完整运行验收、key/agent 模式的远程端到端验收、`ProxyJump` 和 `ProxyCommand`、MFA/keyboard-interactive 专门流程、自动重连、不同 Linux 发行版和旧内核、没有 CJK 字体的发行版组合，以及恶劣网络和多系统账户场景。interactive alias 已通过授权 Windows OpenSSH 远端组件联测，server-alive 已验证真实 OpenSSH argv、空闲保持和后续命令读取。`go test -race ./...` 需要测试工具链支持 CGO，产品构建仍可使用 `CGO_ENABLED=0`。
+仍未完成或未记录的验证包括 Windows 真机上的完整运行验收、key/agent 模式的远程端到端验收、MFA/keyboard-interactive 专门流程、自动重连、不同 Linux 发行版和旧内核、没有 CJK 字体的发行版组合，以及物理链路异常和多系统账户场景。interactive alias 已通过授权 Windows OpenSSH 远端组件联测。server-alive 已验证真实 OpenSSH argv、空闲保持、后续命令读取和回包黑洞触发的失败阈值清理。`go test -race ./...` 需要测试工具链支持 CGO，产品构建仍可使用 `CGO_ENABLED=0`。
 
 ## English documentation
 
@@ -179,4 +179,4 @@ Screenshots return valid PNG data and support platform font fallback. Windows ch
 
 Recorded Linux verification covers native PTY, shell, Attach, MCP, HTTP, screenshots, and shutdown, together with `linux/amd64` builds and Windows cross-compilation and vet checks. Automatic password authentication has been exercised against an isolated SSH service and a real Windows OpenSSH component test, covering correct and incorrect passwords, host-key rejection, remote command output, session persistence, resize, and cleanup.
 
-Recorded gaps include full Windows native runtime acceptance, remote end-to-end tests for key and agent modes, `ProxyJump`, `ProxyCommand`, dedicated MFA or keyboard-interactive flows, automatic reconnect, multiple Linux distributions and older kernels, no-CJK-font environments, hostile-network failure injection, and physical multi-account scenarios. Interactive alias has been exercised against an authorized Windows OpenSSH component, and server-alive has been verified through the real OpenSSH argv, idle session retention, and subsequent command output. `go test -race ./...` requires CGO support in the test toolchain, while product builds remain available with `CGO_ENABLED=0`.
+Recorded gaps include full Windows native runtime acceptance, remote end-to-end tests for key and agent modes, dedicated MFA or keyboard-interactive flows, automatic reconnect, multiple Linux distributions and older kernels, no-CJK-font environments, physical-link failure modes, and physical multi-account scenarios. Interactive alias has been exercised against an authorized Windows OpenSSH component. Server-alive has been verified through the real OpenSSH argv, idle session retention, subsequent command output, and cleanup after a response black hole. `go test -race ./...` requires CGO support in the test toolchain, while product builds remain available with `CGO_ENABLED=0`.

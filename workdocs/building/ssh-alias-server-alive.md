@@ -53,3 +53,22 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
 该联测证明 alias 配置、真实 OpenSSH 启动参数、认证后的会话保持、远端输出读取和
 显式清理路径可用。它没有模拟网络丢包或强制服务端拒绝 keepalive，因此不能替代
 断链失败阈值的真实网络故障注入。
+
+## 真实断链失败阈值联测
+
+第二次组件联测使用同一授权 Windows OpenSSH 目标和另一个隔离 alias。管理员提供的
+OpenSSH 配置使用本地 `ProxyCommand`，代理在认证、PTY 建立和 `hostname` 命令完成后
+继续保持 TCP 连接，但在第 8 秒起丢弃所有服务端回包。managed 配置使用
+`server_alive_interval_seconds=1` 和 `server_alive_count_max=2`。
+
+实际结果：
+
+- 认证成功，`hostname` 返回 `Yeecean-Y7000P`。
+- 网络黑洞触发后，`ssh_list` 返回该会话的 `status=disconnected`。
+- `terminal_read` 的最终屏幕包含 `Timeout, server 100.99.15.115 not responding.`。
+- `ssh_disconnect` 返回 `disconnected`，随后 `ssh_list` 返回空列表。
+- MCP 组件退出码为 0，stderr 为空，临时配置、known_hosts 和代理材料所在目录已删除。
+
+该测试证明 OpenSSH 的真实失败阈值能通过 managed session 传播为断开状态，并完成
+终端、Attach 和临时材料清理。代理模拟的是服务端回包黑洞，没有模拟物理链路断开、
+RST 或服务端主动拒绝 keepalive request。
