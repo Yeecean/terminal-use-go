@@ -62,12 +62,15 @@ managed SSH 默认关闭。只有通过绝对路径传入配置时才会注册 `
 
 ```sh
 ./terminal-use --ssh-config /etc/terminal-use/ssh-hosts.json \
+  --ssh-open-config /etc/ssh/ssh_config \
   --ssh-credentials /etc/terminal-use/ssh-credentials.json
 ```
 
 配置在启动时由管理员提供并严格解析。直接主机支持 `hostname`、`username`、`port`、`known_hosts_file` 和 `password`、`key`、`agent`、`interactive` 四种认证类型。自动密码认证使用单独的 credentials JSON，通过 Go SSH 客户端完成密码认证、远端 PTY、输出读取、输入转发、resize 和关闭清理。密码不会写入 argv、环境变量、终端描述或 MCP 返回值。密码认证要求 `automatic: true`、`password_ref` 和 `--ssh-credentials`。
 
-key、agent 和 interactive 模式使用固定可执行文件与参数启动 OpenSSH，并通过 managed session 和 Attach Hub 管理生命周期。它们在 MCP 返回中保持 `connecting`，直到后续终端输出或 Attach 观察到可信的连接信号。`ssh_disconnect` 只接受 managed SSH 创建的会话 ID。当前 `ssh_config_alias` 需要单独验证的 OpenSSH 配置路径，连接会被明确阻止。
+key、agent 和 interactive 模式使用固定可执行文件与参数启动 OpenSSH，并通过 managed session 和 Attach Hub 管理生命周期。它们在 MCP 返回中保持 `connecting`，直到后续终端输出或 Attach 观察到可信的连接信号。`ssh_disconnect` 只接受 managed SSH 创建的会话 ID。`ssh_config_alias` 只能使用管理员通过 `--ssh-open-config` 提供的绝对 OpenSSH 配置路径，不能把 managed JSON 当作 OpenSSH 配置。alias 连接仍强制严格 host key 校验、指定 `UserKnownHostsFile`、禁用全局 known_hosts 和 `UpdateHostKeys`。
+
+每个 host 的 `server_alive_interval_seconds` 和 `server_alive_count_max` 默认值是 `30/3`。OpenSSH launcher 使用对应的 `ServerAliveInterval` 和 `ServerAliveCountMax` 参数。密码 host 的 Go SSH backend 使用 `keepalive@openssh.com` global request 做周期探测。interval 为 `0` 时禁用探测，count 为 `0` 时持续探测但不因连续失败主动断开，非零 count 达到连续失败阈值时关闭会话并清理资源。
 
 示例：
 
@@ -162,7 +165,9 @@ Managed SSH is optional and enabled only with an absolute configuration path. It
 
 Direct hosts support `hostname`, `username`, `port`, `known_hosts_file`, and `password`, `key`, `agent`, or `interactive` authentication. Automatic password authentication is implemented through a separate administrator-owned credentials JSON and the Go SSH client. It performs strict known_hosts verification, remote PTY setup, input/output forwarding, resize, and cleanup. Password material is kept out of argv, environment variables, terminal descriptors, and MCP results. Password hosts require `automatic: true`, `password_ref`, and `--ssh-credentials`.
 
-Key, agent, and interactive modes use a fixed OpenSSH executable and argv under the managed session and Attach Hub lifecycle. Their MCP result remains `connecting` until a later terminal output or Attach observation provides a trusted connection signal. `ssh_disconnect` accepts only managed SSH session IDs. `ssh_config_alias` remains explicitly blocked until a separately verified OpenSSH configuration path is available.
+Key, agent, and interactive modes use a fixed OpenSSH executable and argv under the managed session and Attach Hub lifecycle. Their MCP result remains `connecting` until a later terminal output or Attach observation provides a trusted connection signal. `ssh_disconnect` accepts only managed SSH session IDs. An `ssh_config_alias` host is enabled only when the administrator supplies `--ssh-open-config` with an absolute OpenSSH configuration path. The managed JSON path and OpenSSH path are separate, so the managed JSON is never passed to `ssh -F`. Alias launches continue to enforce strict host key checking, the configured `UserKnownHostsFile`, disabled global known hosts, and disabled `UpdateHostKeys`.
+
+Each host defaults to `server_alive_interval_seconds` `30` and `server_alive_count_max` `3`. The OpenSSH launcher passes these values as `ServerAliveInterval` and `ServerAliveCountMax`. The Go SSH password backend sends periodic `keepalive@openssh.com` global requests. An interval of `0` disables probes. A count of `0` keeps probing without an automatic disconnect threshold. A nonzero count closes and cleans up the session after that many consecutive failed probes.
 
 ### stdio, HTTP, and screenshots
 

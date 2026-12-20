@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,12 +20,13 @@ import (
 )
 
 type passwordTestServer struct {
-	listener net.Listener
-	signer   gossh.Signer
-	password string
-	resizes  chan [2]int
-	closed   chan struct{}
-	wg       sync.WaitGroup
+	listener   net.Listener
+	signer     gossh.Signer
+	password   string
+	resizes    chan [2]int
+	keepalives chan struct{}
+	closed     chan struct{}
+	wg         sync.WaitGroup
 }
 
 func newPasswordTestServer(t *testing.T, password string) *passwordTestServer {
@@ -41,7 +43,7 @@ func newPasswordTestServer(t *testing.T, password string) *passwordTestServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &passwordTestServer{listener: listener, signer: signer, password: password, resizes: make(chan [2]int, 4), closed: make(chan struct{})}
+	s := &passwordTestServer{listener: listener, signer: signer, password: password, resizes: make(chan [2]int, 4), keepalives: make(chan struct{}, 4), closed: make(chan struct{})}
 	s.wg.Add(1)
 	go s.serve()
 	t.Cleanup(func() {
@@ -92,7 +94,16 @@ func (s *passwordTestServer) handle(raw net.Conn) {
 		return
 	}
 	defer conn.Close()
-	go gossh.DiscardRequests(requests)
+	go func() {
+		for request := range requests {
+			if request.Type == "keepalive@openssh.com" {
+				s.keepalives <- struct{}{}
+				_ = request.Reply(true, nil)
+				continue
+			}
+			_ = request.Reply(false, nil)
+		}
+	}()
 	for channel := range channels {
 		if channel.ChannelType() != "session" {
 			_ = channel.Reject(gossh.UnknownChannelType, "session required")
@@ -182,6 +193,27 @@ func TestStartPasswordClientAuthenticatesWithStrictHostKeyAndResizes(t *testing.
 	}
 }
 
+func TestStartPasswordClientSendsServerAliveRequest(t *testing.T) {
+	server := newPasswordTestServer(t, "correct")
+	term, err := StartPasswordClient(context.Background(), PasswordClientOptions{
+		Hostname: "127.0.0.1", Port: server.listener.Addr().(*net.TCPAddr).Port, Username: "tester", Password: "correct",
+		KnownHostsFile: server.knownHosts(t), Timeout: 3 * time.Second,
+		ServerAliveIntervalSeconds: 1, ServerAliveCountMax: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	select {
+	case <-server.keepalives:
+	case <-time.After(2500 * time.Millisecond):
+		t.Fatal("server alive request did not arrive")
+	}
+	if err := term.Close(); err != nil {
+		t.Fatalf("close = %v", err)
+	}
+}
+
 func TestStartPasswordClientRejectsWrongPasswordAndHostKey(t *testing.T) {
 	server := newPasswordTestServer(t, "correct")
 	_, err := StartPasswordClient(context.Background(), PasswordClientOptions{
@@ -238,5 +270,103 @@ func TestStartPasswordClientCancellationClosesHandshake(t *testing.T) {
 		_ = conn.Close()
 	case <-time.After(time.Second):
 		t.Fatal("server did not observe connection")
+	}
+}
+
+func TestStartPasswordClientValidatesServerAliveOptions(t *testing.T) {
+	base := PasswordClientOptions{
+		Hostname: "127.0.0.1", Port: 22, Username: "tester", Password: "secret",
+		KnownHostsFile: filepath.Join(t.TempDir(), "known_hosts"),
+	}
+	for _, test := range []struct {
+		name string
+		set  func(*PasswordClientOptions)
+	}{
+		{name: "negative interval", set: func(options *PasswordClientOptions) { options.ServerAliveIntervalSeconds = -1 }},
+		{name: "interval too large", set: func(options *PasswordClientOptions) { options.ServerAliveIntervalSeconds = 3601 }},
+		{name: "negative count", set: func(options *PasswordClientOptions) { options.ServerAliveCountMax = -1 }},
+		{name: "count too large", set: func(options *PasswordClientOptions) { options.ServerAliveCountMax = 11 }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			options := base
+			test.set(&options)
+			if _, err := StartPasswordClient(context.Background(), options); err == nil || !strings.Contains(err.Error(), "server alive") {
+				t.Fatalf("validation error = %v", err)
+			}
+		})
+	}
+}
+
+func TestRunServerAliveLoopStopsWithoutProbeLeak(t *testing.T) {
+	stop := make(chan struct{})
+	finished := make(chan struct{})
+	var probes atomic.Int32
+	go func() {
+		runServerAliveLoop(stop, 5*time.Millisecond, 3, func() (bool, error) {
+			probes.Add(1)
+			return true, nil
+		}, func() { t.Error("unexpected failure threshold") })
+		close(finished)
+	}()
+	close(stop)
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("keepalive loop did not stop")
+	}
+	count := probes.Load()
+	time.Sleep(20 * time.Millisecond)
+	if probes.Load() != count {
+		t.Fatalf("probe count changed after stop: before=%d after=%d", count, probes.Load())
+	}
+}
+
+func TestRunServerAliveLoopClosesAfterConsecutiveFailures(t *testing.T) {
+	stop := make(chan struct{})
+	threshold := make(chan struct{})
+	finished := make(chan struct{})
+	var probes atomic.Int32
+	go func() {
+		runServerAliveLoop(stop, 5*time.Millisecond, 2, func() (bool, error) {
+			probes.Add(1)
+			return false, errors.New("probe failed")
+		}, func() { close(threshold) })
+		close(finished)
+	}()
+	select {
+	case <-threshold:
+	case <-time.After(time.Second):
+		t.Fatal("failure threshold was not reached")
+	}
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("keepalive loop did not exit after threshold")
+	}
+	if got := probes.Load(); got != 2 {
+		t.Fatalf("probes = %d, want 2", got)
+	}
+}
+
+func TestRunServerAliveLoopCountZeroDoesNotClose(t *testing.T) {
+	stop := make(chan struct{})
+	finished := make(chan struct{})
+	var probes atomic.Int32
+	go func() {
+		runServerAliveLoop(stop, 5*time.Millisecond, 0, func() (bool, error) {
+			probes.Add(1)
+			return false, errors.New("probe failed")
+		}, func() { t.Error("count zero must not close") })
+		close(finished)
+	}()
+	time.Sleep(30 * time.Millisecond)
+	if got := probes.Load(); got < 2 {
+		t.Fatalf("probes = %d, want at least 2", got)
+	}
+	close(stop)
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("keepalive loop did not stop")
 	}
 }

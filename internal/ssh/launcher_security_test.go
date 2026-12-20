@@ -21,9 +21,12 @@ func testLauncher(t *testing.T, config ...string) *Launcher {
 func directSpec(t *testing.T, mode AuthMode) LaunchSpec {
 	t.Helper()
 	spec := LaunchSpec{
-		Target:         Target{Hostname: "192.0.2.10", Username: "operator", Port: 22022},
-		Auth:           AuthSpec{Mode: mode},
-		KnownHostsFile: filepath.Join(t.TempDir(), "known hosts"),
+		Target:                     Target{Hostname: "192.0.2.10", Username: "operator", Port: 22022},
+		Auth:                       AuthSpec{Mode: mode},
+		KnownHostsFile:             filepath.Join(t.TempDir(), "known hosts"),
+		ServerAliveIntervalSeconds: 30,
+		ServerAliveCountMax:        3,
+		ServerAliveConfigured:      true,
 	}
 	if mode == AuthKey {
 		spec.Auth.IdentityFile = filepath.Join(t.TempDir(), "private key")
@@ -128,6 +131,45 @@ func TestValidationClassificationsDoNotEchoValues(t *testing.T) {
 				t.Fatalf("error echoed rejected value: %q", err)
 			}
 		})
+	}
+}
+
+func TestBuildArgsUsesConfiguredServerAliveValues(t *testing.T) {
+	l := testLauncher(t)
+	spec := directSpec(t, AuthInteractive)
+	spec.ServerAliveIntervalSeconds = 0
+	spec.ServerAliveCountMax = 0
+	args, err := l.BuildArgs(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsPair(args, "-o", "ServerAliveInterval=0") || !containsPair(args, "-o", "ServerAliveCountMax=0") {
+		t.Fatalf("zero server alive values were not passed through: %#v", args)
+	}
+	spec.ServerAliveIntervalSeconds = 45
+	spec.ServerAliveCountMax = 7
+	args, err = l.BuildArgs(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsPair(args, "-o", "ServerAliveInterval=45") || !containsPair(args, "-o", "ServerAliveCountMax=7") {
+		t.Fatalf("configured server alive values were not passed through: %#v", args)
+	}
+}
+
+func TestBuildArgsKeepsServerAliveDefaultsWhenUnset(t *testing.T) {
+	l := testLauncher(t)
+	spec := LaunchSpec{
+		Target:         Target{Hostname: "192.0.2.10", Username: "operator"},
+		Auth:           AuthSpec{Mode: AuthInteractive},
+		KnownHostsFile: filepath.Join(t.TempDir(), "known_hosts"),
+	}
+	args, err := l.BuildArgs(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsPair(args, "-o", "ServerAliveInterval=30") || !containsPair(args, "-o", "ServerAliveCountMax=3") {
+		t.Fatalf("unset server alive values changed defaults: %#v", args)
 	}
 }
 

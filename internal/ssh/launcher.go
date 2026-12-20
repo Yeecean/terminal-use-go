@@ -32,18 +32,19 @@ type AuthMode string
 type ErrorKind string
 
 const (
-	ErrorInvalidExecutable ErrorKind = "invalid_executable"
-	ErrorInvalidConfig     ErrorKind = "invalid_config"
-	ErrorInvalidTarget     ErrorKind = "invalid_target"
-	ErrorInvalidHost       ErrorKind = "invalid_host"
-	ErrorInvalidAlias      ErrorKind = "invalid_alias"
-	ErrorInvalidUsername   ErrorKind = "invalid_username"
-	ErrorInvalidPort       ErrorKind = "invalid_port"
-	ErrorInvalidKnownHosts ErrorKind = "invalid_known_hosts"
-	ErrorInvalidIdentity   ErrorKind = "invalid_identity"
-	ErrorInvalidAgent      ErrorKind = "invalid_agent"
-	ErrorUnsupportedAuth   ErrorKind = "unsupported_auth"
-	ErrorPasswordForbidden ErrorKind = "password_forbidden"
+	ErrorInvalidExecutable  ErrorKind = "invalid_executable"
+	ErrorInvalidConfig      ErrorKind = "invalid_config"
+	ErrorInvalidTarget      ErrorKind = "invalid_target"
+	ErrorInvalidHost        ErrorKind = "invalid_host"
+	ErrorInvalidAlias       ErrorKind = "invalid_alias"
+	ErrorInvalidUsername    ErrorKind = "invalid_username"
+	ErrorInvalidPort        ErrorKind = "invalid_port"
+	ErrorInvalidKnownHosts  ErrorKind = "invalid_known_hosts"
+	ErrorInvalidIdentity    ErrorKind = "invalid_identity"
+	ErrorInvalidAgent       ErrorKind = "invalid_agent"
+	ErrorInvalidServerAlive ErrorKind = "invalid_server_alive"
+	ErrorUnsupportedAuth    ErrorKind = "unsupported_auth"
+	ErrorPasswordForbidden  ErrorKind = "password_forbidden"
 )
 
 // Error reports a launcher validation error without echoing the rejected
@@ -71,18 +72,19 @@ func (e *Error) Is(target error) bool {
 }
 
 var (
-	ErrInvalidExecutable = &Error{Kind: ErrorInvalidExecutable}
-	ErrInvalidConfig     = &Error{Kind: ErrorInvalidConfig}
-	ErrInvalidTarget     = &Error{Kind: ErrorInvalidTarget}
-	ErrInvalidHost       = &Error{Kind: ErrorInvalidHost}
-	ErrInvalidAlias      = &Error{Kind: ErrorInvalidAlias}
-	ErrInvalidUsername   = &Error{Kind: ErrorInvalidUsername}
-	ErrInvalidPort       = &Error{Kind: ErrorInvalidPort}
-	ErrInvalidKnownHosts = &Error{Kind: ErrorInvalidKnownHosts}
-	ErrInvalidIdentity   = &Error{Kind: ErrorInvalidIdentity}
-	ErrInvalidAgent      = &Error{Kind: ErrorInvalidAgent}
-	ErrUnsupportedAuth   = &Error{Kind: ErrorUnsupportedAuth}
-	ErrPasswordForbidden = &Error{Kind: ErrorPasswordForbidden}
+	ErrInvalidExecutable  = &Error{Kind: ErrorInvalidExecutable}
+	ErrInvalidConfig      = &Error{Kind: ErrorInvalidConfig}
+	ErrInvalidTarget      = &Error{Kind: ErrorInvalidTarget}
+	ErrInvalidHost        = &Error{Kind: ErrorInvalidHost}
+	ErrInvalidAlias       = &Error{Kind: ErrorInvalidAlias}
+	ErrInvalidUsername    = &Error{Kind: ErrorInvalidUsername}
+	ErrInvalidPort        = &Error{Kind: ErrorInvalidPort}
+	ErrInvalidKnownHosts  = &Error{Kind: ErrorInvalidKnownHosts}
+	ErrInvalidIdentity    = &Error{Kind: ErrorInvalidIdentity}
+	ErrInvalidAgent       = &Error{Kind: ErrorInvalidAgent}
+	ErrInvalidServerAlive = &Error{Kind: ErrorInvalidServerAlive}
+	ErrUnsupportedAuth    = &Error{Kind: ErrorUnsupportedAuth}
+	ErrPasswordForbidden  = &Error{Kind: ErrorPasswordForbidden}
 )
 
 // KindOf returns the stable category of an error, or an empty category for an
@@ -125,6 +127,12 @@ type LaunchSpec struct {
 	Target         Target
 	Auth           AuthSpec
 	KnownHostsFile string
+	// Zero disables probes or the disconnect threshold according to the
+	// OpenSSH option semantics. Set ServerAliveConfigured when supplying these
+	// values. If it is false, the launcher keeps the historical defaults 30/3.
+	ServerAliveIntervalSeconds int
+	ServerAliveCountMax        int
+	ServerAliveConfigured      bool
 }
 
 // Launcher owns the one fixed OpenSSH executable and, for alias mode, the one
@@ -178,8 +186,15 @@ func (l *Launcher) BuildArgs(spec LaunchSpec) ([]string, error) {
 	if target.Alias != "" && !validAbsolutePath(l.configFile) {
 		return nil, &Error{Kind: ErrorInvalidConfig, Field: "config_file"}
 	}
+	interval, count := ServerAliveIntervalSecs, ServerAliveCountMax
+	if spec.ServerAliveConfigured {
+		interval, count = spec.ServerAliveIntervalSeconds, spec.ServerAliveCountMax
+		if interval < 0 || interval > 3600 || count < 0 || count > 10 {
+			return nil, &Error{Kind: ErrorInvalidServerAlive, Field: "server_alive"}
+		}
+	}
 
-	args := []string{"-F", l.configPath(target.Alias), "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + spec.KnownHostsFile, "-o", "GlobalKnownHostsFile=none", "-o", "UpdateHostKeys=no", "-o", "ConnectTimeout=" + strconv.Itoa(ConnectTimeoutSeconds), "-o", "ServerAliveInterval=" + strconv.Itoa(ServerAliveIntervalSecs), "-o", "ServerAliveCountMax=" + strconv.Itoa(ServerAliveCountMax), "-tt"}
+	args := []string{"-F", l.configPath(target.Alias), "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + spec.KnownHostsFile, "-o", "GlobalKnownHostsFile=none", "-o", "UpdateHostKeys=no", "-o", "ConnectTimeout=" + strconv.Itoa(ConnectTimeoutSeconds), "-o", "ServerAliveInterval=" + strconv.Itoa(interval), "-o", "ServerAliveCountMax=" + strconv.Itoa(count), "-tt"}
 
 	switch spec.Auth.Mode {
 	case AuthKey:

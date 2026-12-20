@@ -25,16 +25,18 @@ var (
 // lived password supplied by the credential boundary. Password is consumed
 // during Start and is not copied into a terminal or session descriptor.
 type PasswordClientOptions struct {
-	Hostname       string
-	Port           int
-	Username       string
-	Password       string
-	KnownHostsFile string
-	Timeout        time.Duration
-	Cols           int
-	Rows           int
-	Scrollback     int
-	Theme          string
+	Hostname                   string
+	Port                       int
+	Username                   string
+	Password                   string
+	KnownHostsFile             string
+	Timeout                    time.Duration
+	ServerAliveIntervalSeconds int
+	ServerAliveCountMax        int
+	Cols                       int
+	Rows                       int
+	Scrollback                 int
+	Theme                      string
 }
 
 // StartPasswordClient connects with x/crypto/ssh and returns a regular VT
@@ -50,6 +52,12 @@ func StartPasswordClient(ctx context.Context, options PasswordClientOptions) (*t
 	}
 	if options.Port < 1 || options.Port > 65535 {
 		return nil, errors.New("SSH port must be between 1 and 65535")
+	}
+	if options.ServerAliveIntervalSeconds < 0 || options.ServerAliveIntervalSeconds > 3600 {
+		return nil, errors.New("SSH server alive interval must be between 0 and 3600 seconds")
+	}
+	if options.ServerAliveCountMax < 0 || options.ServerAliveCountMax > 10 {
+		return nil, errors.New("SSH server alive count max must be between 0 and 10")
 	}
 	if options.KnownHostsFile == "" {
 		return nil, errors.New("SSH known_hosts file is required")
@@ -149,8 +157,12 @@ func StartPasswordClient(ctx context.Context, options PasswordClientOptions) (*t
 	var closeErr error
 	var transportMu sync.Mutex
 	transportClosed := false
+	keepaliveStop := make(chan struct{})
+	keepaliveDone := make(chan struct{})
+	var keepaliveFailure error
 	closeTransport := func() error {
 		closeOnce.Do(func() {
+			close(keepaliveStop)
 			transportMu.Lock()
 			transportClosed = true
 			transportMu.Unlock()
@@ -163,14 +175,59 @@ func StartPasswordClient(ctx context.Context, options PasswordClientOptions) (*t
 		})
 		return closeErr
 	}
+	keepaliveProbe := func() (bool, error) {
+		transportMu.Lock()
+		defer transportMu.Unlock()
+		if transportClosed {
+			return false, net.ErrClosed
+		}
+		deadline := time.Now().Add(time.Duration(options.ServerAliveIntervalSeconds) * time.Second)
+		if err := conn.raw.SetDeadline(deadline); err != nil {
+			return false, err
+		}
+		ok, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
+		clearErr := conn.raw.SetDeadline(time.Time{})
+		if err != nil {
+			return false, err
+		}
+		if clearErr != nil {
+			return false, clearErr
+		}
+		return ok, nil
+	}
+	if options.ServerAliveIntervalSeconds == 0 {
+		close(keepaliveDone)
+	} else {
+		go func() {
+			defer close(keepaliveDone)
+			runServerAliveLoop(
+				keepaliveStop,
+				time.Duration(options.ServerAliveIntervalSeconds)*time.Second,
+				options.ServerAliveCountMax,
+				keepaliveProbe,
+				func() {
+					transportMu.Lock()
+					keepaliveFailure = errors.New("SSH server alive failure threshold exceeded")
+					transportMu.Unlock()
+					_ = closeTransport()
+				},
+			)
+		}()
+	}
 	wait := func() (int, error) {
 		err := session.Wait()
+		_ = closeTransport()
+		<-keepaliveDone
+		transportMu.Lock()
+		failure := keepaliveFailure
+		wasClosed := transportClosed
+		transportMu.Unlock()
+		if failure != nil {
+			return -1, failure
+		}
 		if err == nil {
 			return 0, nil
 		}
-		transportMu.Lock()
-		wasClosed := transportClosed
-		transportMu.Unlock()
 		if wasClosed {
 			return 0, nil
 		}
@@ -189,6 +246,7 @@ func StartPasswordClient(ctx context.Context, options PasswordClientOptions) (*t
 	})
 	if err != nil {
 		_ = closeTransport()
+		<-keepaliveDone
 		_ = outputReader.Close()
 		_ = outputWriter.Close()
 		return nil, err
@@ -200,6 +258,33 @@ type sshHandshake struct {
 	conn     gossh.Conn
 	chans    <-chan gossh.NewChannel
 	requests <-chan *gossh.Request
+	raw      net.Conn
+}
+
+func runServerAliveLoop(stop <-chan struct{}, interval time.Duration, count int, probe func() (bool, error), onThreshold func()) {
+	if interval <= 0 {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	failures := 0
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			ok, err := probe()
+			if err == nil && ok {
+				failures = 0
+				continue
+			}
+			failures++
+			if count > 0 && failures >= count {
+				onThreshold()
+				return
+			}
+		}
+	}
 }
 
 func dialSSH(ctx context.Context, address string, timeout time.Duration, config *gossh.ClientConfig) (sshHandshake, error) {
@@ -242,6 +327,6 @@ func dialSSH(ctx context.Context, address string, timeout time.Duration, config 
 			return sshHandshake{}, fmt.Errorf("SSH handshake failed: %w", result.err)
 		}
 		_ = raw.SetDeadline(time.Time{})
-		return sshHandshake{conn: result.conn, chans: result.chans, requests: result.requests}, nil
+		return sshHandshake{conn: result.conn, chans: result.chans, requests: result.requests, raw: raw}, nil
 	}
 }

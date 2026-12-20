@@ -71,7 +71,7 @@ func TestConfigureSSHKeepsBaselineWithoutConfig(t *testing.T) {
 	if got := len(server.tools); got != 13 {
 		t.Fatalf("baseline tool count = %d, want 13", got)
 	}
-	if err := ConfigureSSH(server, ""); err != nil {
+	if err := ConfigureSSH(server, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(server.tools); got != 13 {
@@ -84,7 +84,7 @@ func TestConfigureSSHRegistersToolsAndSupportsPasswordConfiguration(t *testing.T
 		t.Skip("OpenSSH client unavailable")
 	}
 	server := newSSHTestServer(t)
-	if err := ConfigureSSH(server, writeSSHConfig(t), writeSSHCredentials(t)); err != nil {
+	if err := ConfigureSSH(server, writeSSHConfig(t), "", writeSSHCredentials(t)); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(server.tools); got != 17 {
@@ -120,7 +120,7 @@ func TestConfigureSSHRegistersToolsAndSupportsPasswordConfiguration(t *testing.T
 
 func TestConfigureSSHRequiresCredentialsForAutomaticPassword(t *testing.T) {
 	server := newSSHTestServer(t)
-	if err := ConfigureSSH(server, writeSSHConfig(t)); err == nil || !strings.Contains(err.Error(), "--ssh-credentials") {
+	if err := ConfigureSSH(server, writeSSHConfig(t), ""); err == nil || !strings.Contains(err.Error(), "--ssh-credentials") {
 		t.Fatalf("missing credentials error = %v", err)
 	}
 }
@@ -147,6 +147,61 @@ func TestSSHLaunchSpecSupportsKeyAgentAndInteractive(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestConfigureSSHEnablesAliasOnlyWithSeparateOpenSSHConfig(t *testing.T) {
+	if _, err := exec.LookPath("ssh"); err != nil {
+		t.Skip("OpenSSH client unavailable")
+	}
+	dir := t.TempDir()
+	managedPath := filepath.Join(dir, "managed.json")
+	knownPath := filepath.Join(dir, "known_hosts")
+	openPath := filepath.Join(dir, "openssh.conf")
+	managed := `{"version":1,"hosts":{"via-alias":{"ssh_config_alias":"lab-via-jump","known_hosts_file":"` + filepath.ToSlash(knownPath) + `","auth":{"type":"interactive"},"server_alive_interval_seconds":0,"server_alive_count_max":0}}}`
+	if err := os.WriteFile(managedPath, []byte(managed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(openPath, []byte("Host lab-via-jump\n  HostName 192.0.2.20\n  User operator\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	without := newSSHTestServer(t)
+	if err := ConfigureSSH(without, managedPath, ""); err == nil || !strings.Contains(err.Error(), "--ssh-open-config") {
+		t.Fatalf("alias without OpenSSH config error = %v", err)
+	}
+	with := newSSHTestServer(t)
+	if err := ConfigureSSH(with, managedPath, openPath); err != nil {
+		t.Fatal(err)
+	}
+	if len(with.tools) != 17 {
+		t.Fatalf("tool count with alias config = %d, want 17", len(with.tools))
+	}
+	cfg, err := sshpkg.LoadConfig(managedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, err = filepath.Abs(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	launcher, err := sshpkg.NewLauncher(exe, openPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := &sshServer{config: cfg, launcher: launcher, executable: exe, cols: 80, rows: 24, scrollback: 100, theme: "dark"}
+	spec, err := state.launchSpec(cfg.Hosts["via-alias"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !containsArg(spec.Args, "-F") || !containsArg(spec.Args, openPath) || spec.Args[len(spec.Args)-1] != "lab-via-jump" {
+		t.Fatalf("alias launch argv = %#v", spec.Args)
+	}
+	if !containsArg(spec.Args, "ServerAliveInterval=0") || !containsArg(spec.Args, "ServerAliveCountMax=0") {
+		t.Fatalf("alias server alive argv = %#v", spec.Args)
 	}
 }
 

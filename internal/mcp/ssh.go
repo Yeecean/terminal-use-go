@@ -99,15 +99,27 @@ func registerSSH[In, Out any](s *Server, tool *sdk.Tool, handler sdk.ToolHandler
 	})
 }
 
-// ConfigureSSH loads the explicitly requested SSH configuration and appends
-// exactly the four SSH tools. An empty path deliberately leaves the baseline
-// tools untouched.
-func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
+// ConfigureSSH loads the managed JSON configuration and appends exactly the
+// four SSH tools. openConfigPath is a separate administrator-owned OpenSSH
+// config used only for ssh_config_alias hosts.
+func ConfigureSSH(s *Server, path, openConfigPath string, credentialPaths ...string) error {
 	if s == nil {
 		return errors.New("MCP server is required")
 	}
 	if path == "" {
+		if openConfigPath != "" {
+			return errors.New("--ssh-open-config requires --ssh-config")
+		}
 		return nil
+	}
+	if openConfigPath != "" {
+		if !filepath.IsAbs(openConfigPath) {
+			return errors.New("--ssh-open-config must be an absolute path")
+		}
+		managedPath, managedErr := filepath.Abs(path)
+		if managedErr == nil && managedPath == openConfigPath {
+			return errors.New("--ssh-open-config must point to an OpenSSH config, not --ssh-config JSON")
+		}
 	}
 	cfg, err := sshpkg.LoadConfig(path)
 	if err != nil {
@@ -118,6 +130,17 @@ func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
 		if host.Auth.Type != "password" {
 			needsOpenSSH = true
 			break
+		}
+	}
+	for _, host := range cfg.Hosts {
+		if host.SSHConfigAlias == "" {
+			continue
+		}
+		if openConfigPath == "" {
+			return errors.New("ssh_config_alias hosts require --ssh-open-config")
+		}
+		if host.Auth.Type == "password" {
+			return errors.New("ssh_config_alias hosts require key, agent, or interactive auth")
 		}
 	}
 	exe, helperExecutable := "", ""
@@ -135,7 +158,7 @@ func ConfigureSSH(s *Server, path string, credentialPaths ...string) error {
 		if err != nil {
 			return fmt.Errorf("resolve terminal-use askpass helper: %w", err)
 		}
-		launcher, err = sshpkg.NewLauncher(exe)
+		launcher, err = sshpkg.NewLauncher(exe, openConfigPath)
 		if err != nil {
 			return err
 		}
@@ -223,9 +246,6 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 	if host.Auth.Type == "password" && !host.Auth.Automatic {
 		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "unsupported_auth", Diagnostic: "password authentication must be automatic or interactive"}, nil
 	}
-	if host.SSHConfigAlias != "" {
-		return nil, sshConnectResult{Host: a.Host, Status: "failed", Blocked: true, ErrorCode: "blocked", Diagnostic: "blocked: ssh_config_alias requires a separately verified OpenSSH config path"}, nil
-	}
 	s.mu.Lock()
 	s.reconcileLocked()
 	if reuse {
@@ -304,7 +324,7 @@ func (s *sshServer) connect(ctx context.Context, _ *sdk.CallToolRequest, a sshCo
 	diagnostic := "authentication/connection completion is not asserted; use the attach command and existing terminal tools"
 	if host.Auth.Type == "password" {
 		status = "connected"
-		diagnostic = "Go SSH reported successful password authentication"
+		diagnostic = "Go SSH reported successful password authentication; server_alive_* probes use SSH global requests"
 	}
 	return nil, sshConnectResult{SessionID: sess.ID(), Host: a.Host, Status: status, Reused: false, Attach: humanAttachNotice(s.executable, sess.ID(), path), Diagnostic: diagnostic}, nil
 }
@@ -325,7 +345,15 @@ func (s *sshServer) launchSpec(h sshpkg.Host) (terminal.ProcessSpec, error) {
 		auth.PasswordAskpass = true
 	}
 	target := sshpkg.Target{Hostname: h.Hostname, Username: h.Username, Port: h.Port}
-	args, err := s.launcher.BuildArgs(sshpkg.LaunchSpec{Target: target, Auth: auth, KnownHostsFile: h.KnownHostsFile})
+	if h.SSHConfigAlias != "" {
+		target = sshpkg.Target{Alias: h.SSHConfigAlias}
+	}
+	args, err := s.launcher.BuildArgs(sshpkg.LaunchSpec{
+		Target: target, Auth: auth, KnownHostsFile: h.KnownHostsFile,
+		ServerAliveIntervalSeconds: h.ServerAliveIntervalSeconds,
+		ServerAliveCountMax:        h.ServerAliveCountMax,
+		ServerAliveConfigured:      true,
+	})
 	if err != nil {
 		return terminal.ProcessSpec{}, err
 	}
@@ -339,7 +367,9 @@ func (s *sshServer) passwordStart(host sshpkg.Host, password string) func(contex
 		term, err := sshpkg.StartPasswordClient(connectCtx, sshpkg.PasswordClientOptions{
 			Hostname: host.Hostname, Port: host.Port, Username: host.Username, Password: password,
 			KnownHostsFile: host.KnownHostsFile, Timeout: time.Duration(host.ConnectTimeoutSeconds) * time.Second,
-			Cols: s.cols, Rows: s.rows, Scrollback: s.scrollback, Theme: s.theme,
+			ServerAliveIntervalSeconds: host.ServerAliveIntervalSeconds,
+			ServerAliveCountMax:        host.ServerAliveCountMax,
+			Cols:                       s.cols, Rows: s.rows, Scrollback: s.scrollback, Theme: s.theme,
 		})
 		return term, nil, err
 	}
