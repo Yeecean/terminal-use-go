@@ -2,7 +2,8 @@
 
 - 类型：Plan
 - 日期：2026-12-20
-- 实施基线：`feat/linux-support`，`6c2f32bb6d7d440910cb2acef4479ca23b5ea62a`
+- 历史实施基线：`feat/linux-support`，`6c2f32bb6d7d440910cb2acef4479ca23b5ea62a`
+- 本次审查基线：当前 HEAD `e6f0bd0`；以下修订仍是待实现规划，不把现有普通 SSH 测试当作受管 SSH 功能。
 - 依据：用户批准新增独立 SSH 模块，支持预配置密码的自动登录，以及密钥、Agent 和人工认证。
 - 相关资料：[V1 规划](../../terminal-use-go-v1-plan.md)、[原生 Linux 适配](linux-native.md)、[共享保活](shared-keepalive.md)、[保活验收](../audits/shared-keepalive.md)、[工作规则](../../RULE.md)。
 - 状态：待实现。本文件是扩展范围授权，不代表代码、测试或发布已完成。仅覆盖旧规划中“不新增专用 SSH 工具”的对应限制；其他兼容性和平台约束继续有效。
@@ -137,19 +138,37 @@ flowchart TD
 
 ### P0 — 现状审计与双平台技术探针
 
-核对现有 13 个工具及 session/terminal/attach 逻辑；在 Linux 与 Windows 真机分别确认 OpenSSH、Askpass、私有 IPC、PTY、退出状态、认证就绪信号、host-key 拒绝及错误分类的实际行为。使用受控本地 OpenSSH 测试服务、临时账号、合成密码和测试密钥，不使用用户真实凭据。记录版本、探针结果、可用/失败机制及设计结论。先完成风险验证再写正式认证实现；Windows 真机缺失时记录阻塞。
+**输入：** 当前 `session.Manager`、`terminal.Start`、`attach.Hub`、`mcp.Server` 和 `cmd/terminal-use/main.go`；Linux amd64 与 Windows amd64 上的固定 OpenSSH 客户端；授权的 loopback `sshd`、临时账号、合成密码/密钥、预生成 `known_hosts`。
+
+**执行与输出：** 交付一个可重复运行的探针可执行程序或等价审计记录。它必须记录客户端/服务端版本、固定可执行文件路径、实际 argv（脱敏）、环境变量名（不记录值）、PTY/Askpass 调用次数、认证结果、退出码、分类错误、helper 清理结果和平台。探针依次覆盖：正确/错误密码、PTY 下 `SSH_ASKPASS_REQUIRE=force`、无图形环境、路径含空格、未知/变更 host key、超时/取消、并发两个连接、helper 未授权/过期/重复请求。
+
+**Askpass 可执行门禁：** 每个连接启动私有 Unix socket 或 Windows Named Pipe；helper 仅携带一次性连接 capability 和用途/目标摘要，密码只在 broker 进程内存与 IPC 响应中出现，绝不进入 argv、环境、PTY 或日志。helper 请求必须由 broker 校验连接 nonce、目标、认证用途、有效期和调用次数；只接受已知的 password prompt，无法区分 passphrase、host-key、MFA 或其他 prompt 时拒绝。使用固定 `ssh` 路径和 argv，不经 shell 拼接。测试必须证明有 PTY 时仍实际调用 helper、无 `DISPLAY` 也能工作、路径含空格可工作、host-key 拒绝发生在交付密码之前，并在成功、失败、取消、超时和服务关闭后删除 endpoint。不得以屏幕匹配、`sshpass`、密码环境变量或自动输入替代。
+
+**完成条件：** Linux 和 Windows 各有逐项探针输出及审计记录；每个平台都证明密码未出现在 PTY/Attach/屏幕/截屏/错误/日志/argv/env/临时可观察产物。若 Windows 真机、Windows OpenSSH Askpass 强制语义、私有 IPC 或受控 `sshd` 任一项缺失，P0 对 Windows 为 **blocked**，不得把交叉编译或 Linux 结果计为通过；未通过的平台不得进入自动 password P1。
 
 ### P1 — 配置、凭据与启动适配
 
-实现严格配置解析、凭据 Provider、权限检查、OpenSSH 参数构建、helper 生命周期、认证策略和 secret-redaction 测试。覆盖无配置兼容、路径空格、恶意字段、无效引用、文件权限、拒绝未知主机及非预期 helper 调用。只支持经 P0 验证的路径。
+**输入：** P0 已通过的平台结论；无配置启动路径；无秘密的 JSON fixtures；权限/ACL fixtures；固定 OpenSSH 参数构建规则。
+
+**输出：** 严格解析器、权限检查、凭据 Provider、固定 argv/环境构建、Askpass broker/helper 生命周期和脱敏测试。无 `--ssh-config` 时行为与现有 13 工具完全一致；含 password 主机时必须有 `--ssh-credentials`，否则启动失败并不注册扩展。未知字段、重复对象键、重复主机别名、非法路径/字符、选项注入、坏权限、符号链接/重解析路径、无效引用和 helper 越权请求均有分类错误。
+
+**完成条件：** 只实现 P0 实测通过的后端；密码不进入 `terminal.Config.Env`、Session descriptor/tombstone、MCP 参数/结果、Attach 回放或日志；配置/凭据权限测试在 Linux 和 Windows 各自通过。任何未验证平台或未支持认证方式必须明确返回 `unsupported_auth`/`dependency_missing`，不得降级为不安全输入。
 
 ### P2 — SSH 会话管理与工具
 
-实现受管交互进程的显式类型和生命周期、同主机复用、并发控制、状态、Attach、共享保活、断开与清理。增加独立工具 schema，按配置显式注册，保持原 13 个契约；不改第三方 VT 库。用 race、假时钟、容量和失败注入测试。
+**输入：** P1 的已验证 launcher/credential provider；已有 Session Manager、Attach Hub 和 13 个工具回归基线；容量、并发、取消和失败注入用例。
+
+**输出：** 受管 SSH session kind、同 alias 单航班复用、状态索引、Attach 接入、共享保活、断开/清理和 4 个可选 SSH 工具。`ssh_connect` 只接收配置 alias，不能传命令、ssh 选项、凭据或路径；远端命令仍走原 Terminal Tools。
+
+**完成条件：** 受管 SSH 使用共享 50 会话容量和同一 PTY/VT/Attach 路径；`keep-alive=true` 时按交互会话保护，关闭时按现有 idle/LRU 策略。SSH 进程退出、网络断线、认证失败、`terminal_destroy`、`ssh_disconnect`、服务关闭和容量回收均不自动复活、不重放输入、不把受管会话变成本地 Shell；硬 reset 拒绝，软 reset 不改变 SSH 身份。重复断开安全，其他 session 不受影响；原 13 个工具 schema、默认值、结果语义和无配置工具列表回归通过。
 
 ### P3 — 集成与交付
 
-更新 README、CLI help、打包说明和 bundled Skill（包括原有 Linux 说明滞后问题）；提供无秘密配置示例、人工配置步骤、普通/自动/人工认证例子、Attach 与断线处理、权限检查和安全边界。执行全量回归与 Windows/Linux 真机验收，独立 Audit，记录尚未覆盖项。不要自动发布 release 或修改其他项目。
+**输入：** P2 实现及双平台证据；README、CLI help、bundled Skill 和打包文件清单；所有未覆盖项与阻塞项。
+
+**输出：** 无秘密配置示例、自动/密钥/Agent/人工认证步骤、Attach/断线/权限边界说明、独立 Audit 记录、平台矩阵和最终验收报告。只修改被授权的文档和实现文件，不自动发布 release。
+
+**完成条件：** Linux/Windows 目标平台的核心功能、安全证据、旧契约回归和文档一致性全部具备；任何缺失的真机、受控目标、Askpass 语义、ACL、host-key 或网络断线证据列为 blocked/未覆盖，不能标记为通过或生产级完整验证。
 
 | 编号 | 验收目标 |
 |---|---|
@@ -168,7 +187,91 @@ flowchart TD
 
 完成标准：所有目标平台的核心功能与安全验收证据齐全，旧契约回归通过，文档和错误语义一致，所有独立工作有可追踪 commit。未覆盖远程物理主机、真实不可靠网络、跨发行版/物理多账户时如实报告；不自动宣称生产级完整验证。
 
-## 9. 给接手 Agent 的执行指令
+
+## 9. 审查修订：精确契约与接入门禁
+
+### 9.1 配置与凭据 schema
+
+以下是首版唯一接受的 schema。JSON 解码必须拒绝未知字段、重复对象键、重复 host alias、非法 UTF-8、NUL、控制字符和以 `-` 开头的值；不能只依赖 `encoding/json` 对 map 的最后值覆盖行为。
+
+配置文件（`--ssh-config`，绝对路径）：
+
+```json
+{
+  "version": 1,
+  "hosts": {
+    "lab-password": {
+      "hostname": "192.0.2.10",
+      "port": 22,
+      "username": "operator",
+      "known_hosts_file": "/private/ssh/known_hosts",
+      "auth": {"type": "password", "password_ref": "lab-password", "automatic": true},
+      "connect_timeout_seconds": 20,
+      "auth_timeout_seconds": 60,
+      "server_alive_interval_seconds": 30,
+      "server_alive_count_max": 3
+    },
+    "lab-alias": {
+      "ssh_config_alias": "lab-via-jump",
+      "known_hosts_file": "/private/ssh/known_hosts",
+      "auth": {"type": "agent"}
+    }
+  }
+}
+```
+
+- 顶层只有 `version`（必须为 `1`）和 `hosts`；`hosts` 至少一个条目。alias 匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`。
+- 每个 host 必须二选一：直接目标 `hostname` + `username`，可选 `port`；或 `ssh_config_alias`。两类字段不能混用。直接目标的 hostname 是单个主机名/IP，不接受 `@`、空白、控制字符、换行、路径或命令片段；端口为 `1..65535`，默认 `22`。alias 只允许引用管理员已有 OpenSSH config，不允许 Agent 注入选项；password 自动认证禁止经过 ProxyCommand/未知跳板。
+- `known_hosts_file` 必须是绝对路径且为管理员预先验证的文件；所有模式均使用严格 host-key 校验，禁止 `StrictHostKeyChecking=no`、空 known_hosts 或自动接受新 key。路径不能是符号链接/危险重解析路径，并须通过平台权限检查。
+- `auth` 只能是四种精确对象：`password` 必须含 `password_ref` 和 `automatic`；`key` 只含绝对 `identity_file`；`agent` 只含 `type`；`interactive` 只含 `type`。password 的 `automatic:false` 等同人工 `needs_input`，不得秘密自动交付；加密私钥口令不由 password helper 代交。
+- `connect_timeout_seconds` 为 `1..300`，默认 `20`；`auth_timeout_seconds` 为 `1..600`，默认 `60`；`server_alive_interval_seconds` 为 `0..3600`，默认 `30`；`server_alive_count_max` 为 `0..10`，默认 `3`。SSH 网络 keepalive 与 Session Manager keep-alive 独立。
+
+凭据文件（`--ssh-credentials`，绝对路径）只有：
+
+```json
+{"version": 1, "passwords": {"lab-password": "synthetic-password"}}
+```
+
+`version` 必须为 `1`；`passwords` 的 ref 使用同一 alias 字符集，值为 1..4096 字节的 JSON 字符串，拒绝 NUL、CR、LF 和不可解码字符。不能把凭据文件路径、ref 或密码出现在 `ssh_hosts`/`ssh_list` 结果中。Linux 要求当前 UID 拥有的常规文件、权限 `0600` 或更严格及可信父目录；Windows 要求当前账户/受信任系统主体的受限 ACL。password 主机缺少 credentials flag、文件、引用或权限不合格时，启动或该连接明确失败；不静默改用其他认证。
+
+### 9.2 受管 SSH 与现有 Session 生命周期
+
+当前代码事实必须作为实现前置检查保留：`session.Manager.protected` 和 `observe` 以 `terminal.Config.Command == nil` 判断交互会话；`Prepare` 会复活退出的普通 Shell；`terminal.Config` 只能表达 shell/command；`mcp.Server.New` 固定从嵌入的 `tools.json` 注册 13 个工具；Attach Hub 以 session ID 调用 `Observe` 并跟随当前 terminal 实例。这些路径目前没有受管 SSH 语义。
+
+实现必须新增内部、非 MCP schema 的 `ProcessSpec/SessionPolicy` 等价能力，至少包含固定 executable + argv、工作目录、非秘密环境、`kind`（local-shell/local-command/managed-ssh）和 `restartPolicy`。密码、helper capability、broker endpoint 和私钥内容不得进入 Config、descriptor、tombstone 或 session history。SSH launcher 只能传递 P0 验证过的 OpenSSH argv，不能把命令字符串交给 shell。
+
+Session Manager 的接入规则：
+
+1. 由 Manager 分配 ID、执行同一 50 会话容量门禁并创建 PTY；受管 SSH 标为交互保活，但不要通过伪造 `Command=nil` 掩盖其身份。
+2. `managed-ssh` 的 `restartPolicy` 为 `never`。进程退出后保留只读最终屏幕供 read/screenshot 使用，状态变为 `disconnected`，输入返回已退出错误；不得走普通 shell tombstone 自动复活。`Prepare`、hard reset 和任何普通 shell revival 入口都必须拒绝自动重连。
+3. SSH Manager 维护 alias → session ID/进程代际/状态的索引，不从 label、PID、屏幕 prompt 或手工启动的 ssh 推断身份。`reuse=true` 只复用同一 alias 的有效 connected session；connecting 只能复用同一 in-flight；failed/unknown/disconnected 不算有效连接。并发同 alias 使用 single-flight；`reuse=false` 永远创建独立 session。
+4. Session Manager 以通用生命周期事件或回调通知 SSH Manager 的 exited/destroyed/closed；回调不得在持有可重入 Manager 锁时执行。`ssh_disconnect`、`terminal_destroy`、网络断线、容量回收和服务关闭必须原子地更新 SSH 索引并关闭/移除 Attach。重复事件幂等。
+5. Attach Hub 可继续复用已有 session ID 和 terminal replay；SSH Manager 负责连接期间的输入门控。自动认证阶段不开放会导致密码泄露的人工输入；`interactive` 或明确 `needs_input` 才开放人工 Attach。认证成功后返回人类 Attach 命令。连接断线不得让 Hub 触发普通 session revival。
+
+### 9.3 工具注册兼容性与结果契约
+
+无 `--ssh-config` 时，`tools/list` 必须与当前 `internal/mcp/tools.json` 的 13 个工具保持名称、schema、描述、顺序和默认值兼容；不得修改该嵌入文件。启用 SSH 时才追加且只追加四个名称，顺序固定为 `ssh_hosts`、`ssh_connect`、`ssh_list`、`ssh_disconnect`。注册层可采用可选 `SSHManager`/options，现有 `mcp.New` 调用方不应因扩展关闭而改变行为。
+
+- `ssh_hosts({})` → `{hosts:[{host, targetKind, hostname?, port?, authType}]}`。不返回 username、known_hosts_file、identity_file、password_ref、凭据路径或任何秘密；失败返回配置校验错误。
+- `ssh_connect({host:string, reuse?:boolean=true, label?:string, timeoutMs?:integer})` → `{sessionId, host, status, reused, attachCommand?, diagnostic?}`。`host` 只能是已配置 alias；`timeoutMs` 有界且只控制调用等待，不遗留无主连接。`connected` 只在受控连接证据成立时返回；否则为 `connecting`、`needs_input`、`failed` 或 `unknown`。
+- `ssh_list({})` → `{sessions:[{sessionId,host,status,createdAt?,attachCommand?}]}`，不返回屏幕、命令、凭据、路径或 SSH argv。
+- `ssh_disconnect({sessionId:integer})` → `{sessionId,status:"disconnected",destroyed:boolean}`，只允许受管 SSH session；普通 terminal session 必须返回类型错误并保持不变。
+
+所有 schema 都拒绝额外输入字段。SSH 工具不是远程命令接口；连接建立后继续使用现有 terminal tools。`terminal_list` 的原文兼容性优先，若需要标识受管类型应通过新增结构字段而不改变无 SSH 配置时输出。
+
+### 9.4 平台验证矩阵与明确阻塞条件
+
+| 平台/场景 | 必须实测 | 通过条件 | 阻塞条件 |
+|---|---|---|---|
+| Linux amd64 原生 | OpenSSH 客户端、loopback sshd、PTY Askpass force、Unix IPC、0600/UID、known_hosts、Attach/断线 | P0 探针全项通过，P1/P2 回归通过 | 缺少 ssh/sshd、Askpass force 失效、IPC/权限不能隔离、无授权测试目标 |
+| Windows amd64 原生 | `ssh.exe`、loopback OpenSSH Server 或等价授权服务、ConPTY Askpass force、Named Pipe/ACL、路径空格、Attach/关闭 | 同上，且证明 Windows 的实际 helper 调用和清理 | 没有 Windows 真机、服务端或 ACL 证据；交叉编译不能解除 |
+| Linux→Windows 交叉构建 | `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build` | 只证明可编译和产物生成 | 永远不能替代 Windows runtime/Askpass/ACL 通过 |
+| Windows→Linux 交叉构建 | `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build` | 只证明可编译和产物生成 | 永远不能替代 Linux runtime/权限/sshd 通过 |
+| 认证负例 | 错密码、未知/变更 key、超时、取消、helper 伪造/过期/重复、并发 | 分类诊断、资源清理、密码不泄露、无无限重试 | 任一失败继续交付密码、绕过 host-key 或泄露 secret |
+
+只要任一目标平台的自动 password 门禁为 blocked，交付范围必须写成“该平台不支持自动 password”；key/agent/interactive 也必须按各自实测结果分别报告，不能用一种模式的结果推导另一种模式。`go vet`、`go test`、race、无 CGO 构建和 schema 单测只能证明对应项目，不能替代真实 SSH 登录或平台矩阵。
+
+## 10. 给接手 Agent 的执行指令
 
 在本规划所在分支或从其创建实现分支，先读取 RULE.md、本文件、最新 README、原生 Linux/保活规划和验收记录以及涉及的源码与测试。核对当前 HEAD 与本计划基线的差异。按 P0 → P1 → P2 → P3 实施；优先验证跨平台自动密码认证的可行性和生命周期接入点。若安全或兼容性前提不成立，记录阻塞及备选方案，不以不安全的密码注入或未验证平台承诺绕过。不要改动原 13 个工具的公开契约，不添加无关功能，不使用真实主机密码作为测试数据。每个工作批次按仓库规则记录、验收、提交。
 
