@@ -4,7 +4,7 @@
 - 日期：2026-12-20
 - 范围：`--ssh-open-config`、OpenSSH alias argv、host server alive 参数、针对性测试和 README。
 - 依据：[工作规则](../../RULE.md)、[SSH 模块规划](../plans/ssh-module.md)。
-- 状态：代码与完整 Linux/交叉构建验证完成，未提交。
+- 状态：代码、完整 Linux/交叉构建和授权 Windows 远端组件联测完成，待提交。
 
 ## 实现
 
@@ -31,8 +31,25 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o /tmp/terminal-use-alias-serv
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
 ```
 
-结果：通过。测试覆盖 launcher 默认值、显式 `0` 和自定义 server alive 值，MCP alias 缺少独立 OpenSSH 配置时拒绝，提供独立配置后生成 `-F` alias argv，并保留 `0/0`。Go password backend 的本地 SSH server 测试确认收到 `keepalive@openssh.com`，单元测试覆盖参数校验、停止、连续失败阈值和 count 为 `0` 的持续探测语义。
+结果：上述针对性测试、完整仓库 race、Linux vet、Linux 无 CGO 构建、Windows amd64 无 CGO 构建和 Windows 目标 vet 均通过。测试覆盖 launcher 默认值、显式 `0` 和自定义值，MCP alias 配置门禁和 `-F` argv，Go password backend 的 keepalive global request、参数校验、停止、连续失败阈值和 count 为 `0` 的持续探测语义。
 
-结果：上述针对性测试、完整仓库 race、Linux vet、Linux 无 CGO 构建、Windows amd64 无 CGO 构建和 Windows 目标 vet 均通过。
+## 真实远端组件联测
 
-尚未执行：Windows 真机运行、alias 真实远端连接，以及真实公网或远端 SSH server 的 keepalive 断链交互。按照本次请求尚未提交或 push。
+使用当前构建的 `terminal-use` stdio MCP 组件连接一台已授权的 Windows OpenSSH
+目标 `100.99.15.115:2222`。测试临时生成独立的 managed JSON、OpenSSH alias 配置和
+`known_hosts`，密码通过 PTY 隐藏输入，没有写入命令行、环境变量、报告或本记录。
+
+实际覆盖：
+
+- `ssh_hosts` 展示 `win-real-alias`，目标保持为配置 alias。
+- `ssh_connect` 使用 `--ssh-open-config` 的 alias 启动真实 OpenSSH 进程。
+- 真实子进程 argv 包含 `-F <临时 OpenSSH 配置>`、`ServerAliveInterval=1` 和
+  `ServerAliveCountMax=3`，同时保留严格 host key 选项。
+- 认证后等待超过多个 1 秒探测周期，再通过 `terminal_type` 执行
+  `$env:USERNAME` 和 `hostname`。输出分别为 `haoyang` 和 `Yeecean-Y7000P`。
+- `ssh_list` 在空闲期间仍列出会话。`ssh_disconnect` 返回 `disconnected`，随后
+  `ssh_list` 为空，组件进程退出码为 0，stderr 为空。
+
+该联测证明 alias 配置、真实 OpenSSH 启动参数、认证后的会话保持、远端输出读取和
+显式清理路径可用。它没有模拟网络丢包或强制服务端拒绝 keepalive，因此不能替代
+断链失败阈值的真实网络故障注入。
