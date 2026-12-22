@@ -20,10 +20,20 @@ import (
 	"terminal-use-go/internal/attach"
 	product "terminal-use-go/internal/mcp"
 	"terminal-use-go/internal/session"
+	sshpkg "terminal-use-go/internal/ssh"
 	"terminal-use-go/internal/terminal"
 )
 
 func main() {
+	if sshpkg.IsAskpassHelperProcess() {
+		if err := sshpkg.RunAskpassHelper(); err != nil {
+			// Keep helper diagnostics generic: prompts and broker responses are
+			// never written to stderr by this process.
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -53,18 +63,26 @@ func run() error {
 	fs.SetOutput(os.Stderr)
 	var cfg terminal.Config
 	var help, version bool
-	fs.StringVar(&cfg.Shell, "shell", "", "Shell to spawn (default powershell.exe)")
+	fs.StringVar(&cfg.Shell, "shell", "", "Shell to spawn (default "+defaultShellHelp()+")")
 	fs.StringVar(&cfg.Cwd, "cwd", "", "Working directory")
 	fs.IntVar(&cfg.Cols, "cols", 120, "Initial columns (1–1000)")
 	fs.IntVar(&cfg.Rows, "rows", 30, "Initial rows (1–1000)")
 	fs.IntVar(&cfg.Scrollback, "scrollback", 5000, "History lines (100–50000)")
 	fs.BoolVar(&cfg.Login, "login", false, "Start a login shell")
+	var keepAlive bool
+	fs.BoolVar(&keepAlive, "keep-alive", true, "Keep interactive sessions alive despite idle time and capacity pressure (false restores LRU eviction and idle cleanup)")
 	fs.BoolVar(&help, "help", false, "Show help")
 	fs.BoolVar(&help, "h", false, "Show help")
 	var transport, listen string
+	var sshConfigPath string
+	var sshOpenConfigPath string
+	var sshCredentialsPath string
 	var trustedHosts, trustedOrigins []string
 	fs.StringVar(&transport, "transport", "stdio", "Transport: stdio or http")
 	fs.StringVar(&listen, "listen", "127.0.0.1:8765", "HTTP listen address (loopback by default)")
+	fs.StringVar(&sshConfigPath, "ssh-config", "", "Enable managed SSH tools using this absolute JSON configuration")
+	fs.StringVar(&sshOpenConfigPath, "ssh-open-config", "", "Trusted absolute OpenSSH config for ssh_config_alias hosts")
+	fs.StringVar(&sshCredentialsPath, "ssh-credentials", "", "Private credentials JSON for automatic SSH password hosts")
 	fs.Func("http-trusted-host", "Additional accepted Host header (repeatable)", func(value string) error {
 		trustedHosts = append(trustedHosts, value)
 		return nil
@@ -96,7 +114,7 @@ func run() error {
 	if cfg.Cols < 1 || cfg.Cols > 1000 || cfg.Rows < 1 || cfg.Rows > 1000 || cfg.Scrollback < 100 || cfg.Scrollback > 50000 {
 		return errors.New("invalid dimensions or scrollback")
 	}
-	manager, err := session.New(session.Options{})
+	manager, err := session.New(session.Options{KeepAlive: keepAlive})
 	if err != nil {
 		return err
 	}
@@ -106,8 +124,18 @@ func run() error {
 		_ = manager.Close()
 		return err
 	}
+	if err := product.ConfigureSSH(server, sshConfigPath, sshOpenConfigPath, sshCredentialsPath); err != nil {
+		_ = manager.Close()
+		hub.Close()
+		return err
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	stopShutdown := context.AfterFunc(ctx, func() {
+		_ = manager.Close()
+		hub.Close()
+	})
+	defer stopShutdown()
 	switch transport {
 	case "stdio":
 		err = server.MCP.Run(ctx, &sdk.StdioTransport{})
@@ -197,10 +225,10 @@ func runAttach(args []string) error {
 			return err
 		}
 		if len(paths) == 0 {
-			return fmt.Errorf("no running attach pipe for session %d", id)
+			return fmt.Errorf("no running attach %s for session %d", attachEndpointName(), id)
 		}
 		if len(paths) > 1 {
-			return fmt.Errorf("multiple attach pipes for session %d; select one with --socket: %s", id, strings.Join(paths, ", "))
+			return fmt.Errorf("multiple attach %s for session %d; select one with --socket: %s", attachEndpointPlural(), id, strings.Join(paths, ", "))
 		}
 		path = paths[0]
 	}

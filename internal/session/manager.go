@@ -14,6 +14,67 @@ import (
 
 var ErrUnknown = errors.New("unknown session")
 var ErrManagerClosed = errors.New("session manager closed")
+var ErrCapacity = errors.New("session capacity reached")
+var ErrDisconnected = errors.New("managed session disconnected")
+var ErrNotRestartable = errors.New("session cannot be restarted")
+var ErrInputGated = errors.New("managed session input is gated")
+
+type Kind uint8
+
+const (
+	KindLocalShell Kind = iota
+	KindLocalCommand
+	KindManagedSSH
+)
+
+type RestartPolicy uint8
+
+const (
+	RestartShellRevive RestartPolicy = iota
+	RestartNever
+)
+
+type InputMode uint8
+
+const (
+	InputOpen InputMode = iota
+	InputManaged
+	InputClosed
+)
+
+type State uint8
+
+const (
+	StateUnknown State = iota
+	StateConnecting
+	StateConnected
+	StateDisconnected
+)
+
+// ManagedIdentity contains only non-secret identity information. In
+// particular, it has no password, credential, helper, or private-key field.
+type ManagedIdentity struct {
+	Alias    string
+	Host     string
+	AuthType string
+}
+
+// ManagedCreate is the internal creation boundary for a managed interactive
+// process. Process is started directly with terminal.StartProcessSpec. Start
+// is available to launchers that need a one-shot setup and cleanup boundary;
+// it must return the same terminal kind and an idempotent cleanup function.
+type ManagedCreate struct {
+	Label     string
+	Kind      Kind
+	Restart   RestartPolicy
+	Process   terminal.ProcessSpec
+	Identity  ManagedIdentity
+	InputMode InputMode
+	Start     func(context.Context) (*terminal.Terminal, func() error, error)
+	// Ready is called after the process starts and before it becomes visible as
+	// a session. A successful return is the launcher's real connection evidence.
+	Ready func(context.Context, *terminal.Terminal) error
+}
 
 type Options struct {
 	MaxSessions        int
@@ -21,6 +82,7 @@ type Options struct {
 	TombstoneRetention time.Duration
 	SweepInterval      *time.Duration
 	Now                func() time.Time
+	KeepAlive          bool
 }
 
 type Tombstone struct {
@@ -32,6 +94,8 @@ type Tombstone struct {
 	Exit        *terminal.Result
 	FinalScreen []string
 	config      terminal.Config
+	kind        Kind
+	restart     RestartPolicy
 }
 
 type Manager struct {
@@ -57,6 +121,14 @@ type Session struct {
 	label             string
 	config            terminal.Config
 	term              *terminal.Terminal
+	kind              Kind
+	restart           RestartPolicy
+	inputMode         InputMode
+	identity          ManagedIdentity
+	state             State
+	cleanup           func() error
+	cleanupOnce       sync.Once
+	cleanupErr        error
 	created, activity time.Time
 	op                chan struct{}
 	retired           chan struct{}
@@ -73,6 +145,9 @@ type Descriptor struct {
 	Command               bool
 	Exited                bool
 	Result                *terminal.Result
+	Kind                  Kind
+	State                 State
+	InputMode             InputMode
 }
 
 func New(options Options) (*Manager, error) {
@@ -141,7 +216,7 @@ func cloneConfig(config terminal.Config) terminal.Config {
 func normalizeConfig(config terminal.Config) (terminal.Config, error) {
 	config = cloneConfig(config)
 	if config.Shell == "" {
-		config.Shell = "powershell.exe"
+		config.Shell = terminal.DefaultShell()
 	}
 	if config.Cwd == "" {
 		cwd, err := os.Getwd()
@@ -182,33 +257,80 @@ func (m *Manager) start(ctx context.Context, config terminal.Config) (*terminal.
 	return term, nil
 }
 
-func newSession(m *Manager, id int, label string, config terminal.Config, term *terminal.Terminal) *Session {
+func newSession(m *Manager, id int, label string, config terminal.Config, term *terminal.Terminal, kind Kind, restart RestartPolicy, inputMode InputMode, identity ManagedIdentity, cleanup func() error) *Session {
 	now := m.options.Now()
-	s := &Session{manager: m, id: id, label: label, config: cloneConfig(config), term: term, created: now, activity: now, op: make(chan struct{}, 1), retired: make(chan struct{})}
+	state := StateUnknown
+	if kind == KindManagedSSH {
+		state = StateConnecting
+	}
+	s := &Session{manager: m, id: id, label: label, config: cloneConfig(config), term: term, kind: kind, restart: restart, inputMode: inputMode, identity: identity, state: state, cleanup: cleanup, created: now, activity: now, op: make(chan struct{}, 1), retired: make(chan struct{})}
 	s.op <- struct{}{}
 	return s
 }
 
-func (m *Manager) evictLocked() *Session {
-	if len(m.sessions) < m.options.MaxSessions {
+func (s *Session) runCleanup() error {
+	s.cleanupOnce.Do(func() {
+		if s.cleanup != nil {
+			s.cleanupErr = s.cleanup()
+		}
+	})
+	return s.cleanupErr
+}
+
+func closeSessionResources(s *Session) error {
+	if s == nil {
 		return nil
 	}
+	return errors.Join(s.term.Close(), s.runCleanup())
+}
+
+func (m *Manager) protected(s *Session) bool {
+	return m.options.KeepAlive && (s.kind == KindManagedSSH || s.kind == KindLocalShell)
+}
+
+func (m *Manager) oldestEvictableLocked() *Session {
 	var oldest *Session
 	for _, s := range m.sessions {
+		if m.protected(s) {
+			continue
+		}
 		if oldest == nil || s.activity.Before(oldest.activity) || (s.activity.Equal(oldest.activity) && s.id < oldest.id) {
 			oldest = s
 		}
 	}
-	if oldest != nil {
-		m.retireLocked(oldest, "evicted", nil, nil)
-	}
 	return oldest
+}
+
+func (m *Manager) capacityErrorLocked() error {
+	return fmt.Errorf("%w: all %d live sessions are protected by keep-alive; destroy a session before adding another", ErrCapacity, len(m.sessions))
+}
+
+func (m *Manager) ensureCapacityLocked() error {
+	if len(m.sessions) < m.options.MaxSessions {
+		return nil
+	}
+	if m.oldestEvictableLocked() == nil {
+		return m.capacityErrorLocked()
+	}
+	return nil
+}
+
+func (m *Manager) evictLocked() (*Session, error) {
+	if len(m.sessions) < m.options.MaxSessions {
+		return nil, nil
+	}
+	oldest := m.oldestEvictableLocked()
+	if oldest == nil {
+		return nil, m.capacityErrorLocked()
+	}
+	m.retireLocked(oldest, "evicted", nil, nil)
+	return oldest, nil
 }
 
 func (m *Manager) retireLocked(s *Session, reason string, result *terminal.Result, screen []string) {
 	delete(m.sessions, s.id)
 	close(s.retired)
-	m.tombstones[s.id] = Tombstone{ID: s.id, Reason: reason, At: m.options.Now(), Label: s.label, Exit: result, FinalScreen: screen, config: cloneConfig(s.config)}
+	m.tombstones[s.id] = Tombstone{ID: s.id, Reason: reason, At: m.options.Now(), Label: s.label, Exit: result, FinalScreen: screen, config: cloneConfig(s.config), kind: s.kind, restart: s.restart}
 	m.signalLocked()
 }
 
@@ -232,15 +354,21 @@ func (m *Manager) Create(ctx context.Context, config terminal.Config, label stri
 	}
 	defer func() { m.createGate <- struct{}{} }()
 	m.mu.Lock()
-	closed := m.closed
-	m.mu.Unlock()
-	if closed {
+	if m.closed {
+		m.mu.Unlock()
 		return nil, ErrManagerClosed
 	}
+	m.mu.Unlock()
 	config, err := normalizeConfig(config)
 	if err != nil {
 		return nil, err
 	}
+	m.mu.Lock()
+	if err := m.ensureCapacityLocked(); err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	m.mu.Unlock()
 	term, err := m.start(ctx, config)
 	if err != nil {
 		return nil, err
@@ -251,20 +379,136 @@ func (m *Manager) Create(ctx context.Context, config terminal.Config, label stri
 		_ = term.Close()
 		return nil, ErrManagerClosed
 	}
-	evicted := m.evictLocked()
+	evicted, err := m.evictLocked()
+	if err != nil {
+		m.mu.Unlock()
+		_ = term.Close()
+		return nil, err
+	}
 	id := m.nextID
 	m.nextID++
-	s := newSession(m, id, label, config, term)
+	kind := KindLocalShell
+	if config.Command != nil {
+		kind = KindLocalCommand
+	}
+	s := newSession(m, id, label, config, term, kind, map[bool]RestartPolicy{true: RestartShellRevive, false: RestartNever}[config.Command == nil], InputOpen, ManagedIdentity{}, nil)
 	m.sessions[id] = s
 	m.signalLocked()
 	m.mu.Unlock()
 	go m.observe(s, term)
 	if evicted != nil {
-		if err := evicted.term.Close(); err != nil {
+		if err := closeSessionResources(evicted); err != nil {
 			return s, fmt.Errorf("close evicted session: %w", err)
 		}
 	}
 	return s, nil
+}
+
+func (m *Manager) CreateManaged(ctx context.Context, create ManagedCreate) (*Session, error) {
+	if err := m.acquireCreate(ctx); err != nil {
+		return nil, err
+	}
+	defer func() { m.createGate <- struct{}{} }()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if create.Kind != KindManagedSSH {
+		return nil, errors.New("managed create requires managed SSH kind")
+	}
+	if create.Restart != RestartNever {
+		return nil, errors.New("managed SSH sessions require never restart policy")
+	}
+	if err := validateManagedIdentity(create.Identity); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil, ErrManagerClosed
+	}
+	if err := m.ensureCapacityLocked(); err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	m.mu.Unlock()
+
+	var (
+		term    *terminal.Terminal
+		cleanup func() error
+		err     error
+	)
+	if create.Start != nil {
+		term, cleanup, err = create.Start(ctx)
+	} else {
+		term, err = terminal.StartProcessSpec(create.Process)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if term == nil {
+		if cleanup != nil {
+			_ = cleanup()
+		}
+		return nil, errors.New("managed create returned a nil terminal")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Join(err, term.Close(), runCleanup(cleanup))
+	}
+	connected := false
+	if create.Ready != nil {
+		if err := create.Ready(ctx, term); err != nil {
+			return nil, errors.Join(err, term.Close(), runCleanup(cleanup))
+		}
+		connected = true
+	}
+
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return nil, errors.Join(ErrManagerClosed, term.Close(), runCleanup(cleanup))
+	}
+	evicted, err := m.evictLocked()
+	if err != nil {
+		m.mu.Unlock()
+		return nil, errors.Join(err, term.Close(), runCleanup(cleanup))
+	}
+	id := m.nextID
+	m.nextID++
+	s := newSession(m, id, create.Label, terminal.Config{}, term, create.Kind, create.Restart, create.InputMode, create.Identity, cleanup)
+	if connected {
+		s.state = StateConnected
+	}
+	m.sessions[id] = s
+	m.signalLocked()
+	m.mu.Unlock()
+	go m.observe(s, term)
+	if evicted != nil {
+		if err := closeSessionResources(evicted); err != nil {
+			return s, fmt.Errorf("close evicted session: %w", err)
+		}
+	}
+	return s, nil
+}
+
+func runCleanup(cleanup func() error) error {
+	if cleanup == nil {
+		return nil
+	}
+	return cleanup()
+}
+
+func validateManagedIdentity(identity ManagedIdentity) error {
+	for name, value := range map[string]string{"alias": identity.Alias, "host": identity.Host, "auth_type": identity.AuthType} {
+		if value == "" {
+			continue
+		}
+		for _, r := range value {
+			if r == '\x00' || r == '\r' || r == '\n' || r < 0x20 || r == 0x7f {
+				return fmt.Errorf("managed identity %s contains control characters", name)
+			}
+		}
+	}
+	return nil
 }
 
 func (m *Manager) observe(s *Session, term *terminal.Terminal) {
@@ -284,8 +528,23 @@ func (m *Manager) observe(s *Session, term *terminal.Terminal) {
 		case <-term.Done():
 			result, _ := term.Wait(context.Background())
 			screen := term.Screen()
+			if s.kind == KindManagedSSH {
+				m.mu.Lock()
+				if m.sessions[s.id] == s && s.term == term {
+					s.state = StateDisconnected
+					s.activity = m.options.Now()
+					m.signalLocked()
+				}
+				m.mu.Unlock()
+				if err := s.runCleanup(); err != nil {
+					m.mu.Lock()
+					m.backgroundErr = errors.Join(m.backgroundErr, err)
+					m.mu.Unlock()
+				}
+				return
+			}
 			m.mu.Lock()
-			if m.sessions[s.id] == s && s.term == term && s.config.Command == nil {
+			if m.sessions[s.id] == s && s.term == term && s.kind == KindLocalShell {
 				m.retireLocked(s, "shell-exit", &result, screen)
 			}
 			m.mu.Unlock()
@@ -310,6 +569,11 @@ func (m *Manager) Prepare(ctx context.Context, id int) (*Session, *Tombstone, er
 		return nil, nil, ErrManagerClosed
 	}
 	if s := m.sessions[id]; s != nil {
+		if s.kind == KindManagedSSH {
+			s.activity = m.options.Now()
+			m.mu.Unlock()
+			return s, nil, nil
+		}
 		select {
 		case <-s.term.Done():
 			if s.config.Command != nil {
@@ -335,6 +599,11 @@ func (m *Manager) Prepare(ctx context.Context, id int) (*Session, *Tombstone, er
 	}
 	if s := m.sessions[id]; s != nil {
 		term := s.term
+		if s.kind == KindManagedSSH {
+			s.activity = m.options.Now()
+			m.mu.Unlock()
+			return s, nil, nil
+		}
 		select {
 		case <-term.Done():
 			if s.config.Command == nil {
@@ -361,9 +630,16 @@ func (m *Manager) Prepare(ctx context.Context, id int) (*Session, *Tombstone, er
 		m.mu.Unlock()
 		return nil, nil, fmt.Errorf("%w: %d", ErrUnknown, id)
 	}
-	if tomb.config.Command != nil {
+	if tomb.kind == KindManagedSSH || tomb.config.Command != nil {
 		m.mu.Unlock()
+		if tomb.kind == KindManagedSSH {
+			return nil, nil, fmt.Errorf("%w: managed session %d was %s", ErrNotRestartable, id, tomb.Reason)
+		}
 		return nil, nil, fmt.Errorf("command session %d was %s and cannot restart automatically", id, tomb.Reason)
+	}
+	if err := m.ensureCapacityLocked(); err != nil {
+		m.mu.Unlock()
+		return nil, nil, fmt.Errorf("revive session %d: %w", id, err)
 	}
 	m.mu.Unlock()
 	term, err := m.start(ctx, tomb.config)
@@ -377,15 +653,20 @@ func (m *Manager) Prepare(ctx context.Context, id int) (*Session, *Tombstone, er
 		_ = term.Close()
 		return nil, nil, ErrUnknown
 	}
-	evicted := m.evictLocked()
+	evicted, err := m.evictLocked()
+	if err != nil {
+		m.mu.Unlock()
+		_ = term.Close()
+		return nil, nil, fmt.Errorf("revive session %d: %w", id, err)
+	}
 	delete(m.tombstones, id)
-	s := newSession(m, id, tomb.Label, tomb.config, term)
+	s := newSession(m, id, tomb.Label, tomb.config, term, tomb.kind, tomb.restart, InputOpen, ManagedIdentity{}, nil)
 	m.sessions[id] = s
 	m.signalLocked()
 	m.mu.Unlock()
 	go m.observe(s, term)
 	if evicted != nil {
-		if err := evicted.term.Close(); err != nil {
+		if err := closeSessionResources(evicted); err != nil {
 			return s, &tomb, fmt.Errorf("close evicted session: %w", err)
 		}
 	}
@@ -413,6 +694,16 @@ func (s *Session) ID() int { return s.id }
 // Use serializes mutating operations for one session without holding the
 // manager lock during the callback. Do not call Use recursively.
 func (s *Session) Use(ctx context.Context, fn func(*terminal.Terminal) error) error {
+	return s.use(ctx, false, fn)
+}
+
+// UseInput is the input-gated form used by managed transports. Authentication
+// control code can keep input closed without blocking read-only observation.
+func (s *Session) UseInput(ctx context.Context, fn func(*terminal.Terminal) error) error {
+	return s.use(ctx, true, fn)
+}
+
+func (s *Session) use(ctx context.Context, input bool, fn func(*terminal.Terminal) error) error {
 	if ctx == nil || fn == nil {
 		return errors.New("context and operation are required")
 	}
@@ -434,10 +725,38 @@ func (s *Session) Use(ctx context.Context, fn func(*terminal.Terminal) error) er
 		m.mu.Unlock()
 		return ErrUnknown
 	}
+	if s.kind == KindManagedSSH && s.state == StateDisconnected {
+		m.mu.Unlock()
+		return ErrDisconnected
+	}
+	if input && s.inputMode != InputOpen {
+		m.mu.Unlock()
+		return ErrInputGated
+	}
 	term := s.term
 	s.activity = m.options.Now()
 	m.mu.Unlock()
 	return fn(term)
+}
+
+// SetInputMode changes only the managed input gate. It does not infer or set
+// an SSH connection state.
+func (s *Session) SetInputMode(mode InputMode) error {
+	if mode > InputClosed {
+		return errors.New("invalid input mode")
+	}
+	m := s.manager
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return ErrManagerClosed
+	}
+	if m.sessions[s.id] != s {
+		return ErrUnknown
+	}
+	s.inputMode = mode
+	m.signalLocked()
+	return nil
 }
 
 // View returns the current instance for reading or waiting without blocking
@@ -488,6 +807,9 @@ func (s *Session) HardReset(ctx context.Context, override ResetOverrides) error 
 	}
 	if (override.Shell != nil && *override.Shell == "") || (override.Cwd != nil && *override.Cwd == "") {
 		return errors.New("reset shell and cwd must not be empty")
+	}
+	if s.kind == KindManagedSSH {
+		return ErrNotRestartable
 	}
 	return s.Use(ctx, func(old *terminal.Terminal) error {
 		m := s.manager
@@ -558,11 +880,10 @@ func (m *Manager) Destroy(id int) error {
 	close(s.retired)
 	delete(m.tombstones, id)
 	m.signalLocked()
-	term := s.term
 	m.cleanup.Add(1)
 	m.mu.Unlock()
 	defer m.cleanup.Done()
-	return term.Close()
+	return closeSessionResources(s)
 }
 
 func (m *Manager) List() []Descriptor {
@@ -571,7 +892,7 @@ func (m *Manager) List() []Descriptor {
 	list := make([]Descriptor, 0, len(m.sessions))
 	for _, s := range m.sessions {
 		cols, rows := s.term.Size()
-		d := Descriptor{ID: s.id, Label: s.label, Shell: s.config.Shell, Cwd: s.config.Cwd, Theme: s.config.Theme, CommandText: cloneConfig(s.config).Command, PID: s.term.PID(), Cols: cols, Rows: rows, Created: s.created, LastActivity: s.activity, Command: s.config.Command != nil}
+		d := Descriptor{ID: s.id, Label: s.label, Shell: s.config.Shell, Cwd: s.config.Cwd, Theme: s.config.Theme, CommandText: cloneConfig(s.config).Command, PID: s.term.PID(), Cols: cols, Rows: rows, Created: s.created, LastActivity: s.activity, Command: s.config.Command != nil, Kind: s.kind, State: s.state, InputMode: s.inputMode}
 		select {
 		case <-s.term.Done():
 			result, _ := s.term.Wait(context.Background())
@@ -610,11 +931,14 @@ func (m *Manager) Sweep() error {
 		return ErrManagerClosed
 	}
 	now := m.options.Now()
-	var retired []*terminal.Terminal
+	var retired []*Session
 	for _, s := range m.sessions {
+		if m.protected(s) {
+			continue
+		}
 		if now.Sub(s.activity) > m.options.IdleKill {
 			m.retireLocked(s, "idle-killed", nil, nil)
-			retired = append(retired, s.term)
+			retired = append(retired, s)
 		}
 	}
 	for id, t := range m.tombstones {
@@ -627,8 +951,8 @@ func (m *Manager) Sweep() error {
 	m.mu.Unlock()
 	defer m.cleanup.Done()
 	var err error
-	for _, term := range retired {
-		err = errors.Join(err, term.Close())
+	for _, s := range retired {
+		err = errors.Join(err, closeSessionResources(s))
 	}
 	return err
 }
@@ -645,17 +969,17 @@ func (m *Manager) Close() error {
 	m.closed = true
 	m.signalLocked()
 	close(m.stop)
-	terms := make([]*terminal.Terminal, 0, len(m.sessions))
+	sessions := make([]*Session, 0, len(m.sessions))
 	for _, s := range m.sessions {
 		close(s.retired)
-		terms = append(terms, s.term)
+		sessions = append(sessions, s)
 	}
 	clear(m.sessions)
 	clear(m.tombstones)
 	m.mu.Unlock()
 	var err error
-	for _, term := range terms {
-		err = errors.Join(err, term.Close())
+	for _, s := range sessions {
+		err = errors.Join(err, closeSessionResources(s))
 	}
 	<-m.stopped
 	m.cleanup.Wait()

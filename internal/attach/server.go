@@ -3,7 +3,6 @@ package attach
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"os"
@@ -16,11 +15,10 @@ import (
 )
 
 const maxClients = 32
-const writeTimeout = 5 * time.Second
 
 type Hub struct {
 	manager *session.Manager
-	mu      sync.Mutex
+	mu      sync.RWMutex
 	servers map[int]*pipeServer
 	slots   chan struct{}
 	closed  bool
@@ -29,6 +27,7 @@ type Hub struct {
 type pipeServer struct {
 	hub      *Hub
 	id       int
+	path     string
 	listener net.Listener
 	stopOnce sync.Once
 	stopping chan struct{}
@@ -41,7 +40,6 @@ type pipeServer struct {
 func NewHub(manager *session.Manager) *Hub {
 	return &Hub{manager: manager, servers: make(map[int]*pipeServer), slots: make(chan struct{}, maxClients)}
 }
-func PipePath(pid, id int) string { return fmt.Sprintf(`\\.\pipe\terminal-use-%d-%d`, pid, id) }
 
 // Start creates the stable per-session listener. It follows a reserved ID even
 // while that ID is tombstoned and reconnects it to a later terminal instance.
@@ -62,18 +60,30 @@ func (h *Hub) Start(id int) (string, error) {
 	if h.closed {
 		return "", errors.New("attach hub closed")
 	}
-	if h.servers[id] != nil {
-		return path, nil
+	if server := h.servers[id]; server != nil {
+		return server.path, nil
 	}
 	listener, err := ListenLocal(path)
 	if err != nil {
 		return "", err
 	}
-	server := &pipeServer{hub: h, id: id, listener: listener, stopping: make(chan struct{}), done: make(chan struct{}), clients: make(map[net.Conn]struct{})}
+	server := &pipeServer{hub: h, id: id, path: path, listener: listener, stopping: make(chan struct{}), done: make(chan struct{}), clients: make(map[net.Conn]struct{})}
 	h.servers[id] = server
 	h.wg.Add(1)
 	go server.run()
 	return path, nil
+}
+
+// Path returns the listener path recorded when the Hub started this session.
+// It does not start, probe, or otherwise change any attach endpoint.
+func (h *Hub) Path(id int) (string, bool) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	server := h.servers[id]
+	if server == nil {
+		return "", false
+	}
+	return server.path, true
 }
 func (h *Hub) Remove(id int) {
 	h.mu.Lock()
