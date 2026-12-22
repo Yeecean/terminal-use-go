@@ -3,3 +3,13 @@
 tests/p0probe/p0probe
 tests/p0probe/p0probe_linux
 tests/p0probe/p0-screenshot.png
+
+# Per-platform build outputs. The directories stay in git via .gitkeep.
+/WINDOWS/*/bin/*
+!/WINDOWS/*/bin/.gitkeep
+/WINDOWS/*/dist/*
+!/WINDOWS/*/dist/.gitkeep
+/linux/*/bin/*
+!/linux/*/bin/.gitkeep
+/linux/*/dist/*
+!/linux/*/dist/.gitkeep

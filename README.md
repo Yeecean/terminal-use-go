@@ -2,25 +2,38 @@
 
 ## 中文文档
 
-`terminal-use-go` 是一个 Go 编写的 MCP 终端服务。它在 Windows amd64 和原生 Linux amd64 上创建真实终端会话，支持智能体操作终端，也支持人类用户 Attach 回同一个会话继续工作。
+`terminal-use-go` 是一个 Go 编写的 MCP 终端服务。它在 Windows amd64 和原生 Linux amd64/arm64 上创建真实终端会话，支持智能体操作终端，也支持人类用户 Attach 回同一个会话继续工作。
 
 项目保持上游 [terminal-use](https://github.com/computer-agent-labs/terminal-use) v0.2.1 的基础契约（`df3a3d4531dbb63ece50ce534a5044bcca017c68`），包括 13 个基础工具的名称、参数、默认值和内置 `tools.json`。运行时不需要 Node.js，也不需要 CGO。
 
 ### 平台支持
 
 - Windows amd64：ConPTY、PowerShell、CMD、WSL、本地 SSH 和 Windows Named Pipe Attach。
-- Linux amd64：原生 Unix PTY、POSIX shell（依次使用 `$SHELL`、`/bin/bash`、`/bin/sh`）和 Unix Domain Socket Attach。
+- Linux amd64/arm64：原生 Unix PTY、POSIX shell（依次使用 `$SHELL`、`/bin/bash`、`/bin/sh`）和 Unix Domain Socket Attach。
 
-Windows 发布包仍由 `terminal-use-<version>-windows-amd64.zip` 提供。Linux 使用标准 Go 工具链从源码构建。
+Windows 发布包由 `WINDOWS/amd64/scripts/package-release.ps1` 生成 `terminal-use-<version>-windows-amd64.zip`。Linux 使用标准 Go 工具链从源码构建，`linux/scripts/build.sh [amd64|arm64]` 会把二进制放到对应架构的 `bin/`。
 
 ### 从源码构建
 
 当前 `go.mod` 要求 Go 1.27.3。
 
 ```sh
-go build ./cmd/terminal-use
-CGO_ENABLED=0 go build ./cmd/terminal-use
+# 本机 Linux（amd64 或 arm64）
+CGO_ENABLED=0 go build ./linux/common/src/cmd/terminal-use
+
+# 指定 Linux 架构
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o linux/arm64/bin/terminal-use-linux-arm64 ./linux/common/src/cmd/terminal-use
+
+# Windows amd64
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o WINDOWS/amd64/bin/terminal-use.exe ./WINDOWS/amd64/src/cmd/terminal-use
 ```
+
+### 源码与产物布局
+
+- `WINDOWS/amd64/src/`：Windows/amd64 专用实现与入口；`WINDOWS/amd64/scripts/` 是发布脚本。
+- `linux/common/src/`：Linux amd64/arm64 共用实现；`linux/amd64/src/` 和 `linux/arm64/src/` 只放架构特化代码。
+- `internal/`：跨平台共享代码；`internal/platform/` 负责选择对应平台的实现。
+- `*/bin/` 和 `*/dist/`：各架构的构建产物与发布包，默认不提交到 git。
 
 默认会话工作目录是进程启动目录，也可通过 `--cwd` 或每个会话的 `cwd` 指定。`terminal-use skills-dir` 会输出与可执行文件相邻的 `skills/terminal-use/SKILL.md` 所在目录。部署 Linux 二进制时，将仓库的 `skills/` 目录放在二进制旁边即可携带技能文件。
 
@@ -130,22 +143,34 @@ export TERMINAL_USE_HTTP_TOKEN="<long random secret>"
 
 ### 验证范围和限制
 
-已记录的 Linux 验证覆盖原生 PTY、shell、Attach、MCP、HTTP、截图和关闭路径，包含 `linux/amd64` 构建，并完成 Windows 交叉编译和 vet 检查。自动密码认证已通过隔离 SSH 服务和真实 Windows OpenSSH 远端的组件联测，覆盖正确密码、错误密码、host key 拒绝、远端命令输出、会话保持、resize 和清理。
+已记录的 Linux 验证覆盖原生 PTY、shell、Attach、MCP、HTTP、截图和关闭路径，包含 `linux/amd64` 与 `linux/arm64` 构建；`linux/arm64` 上运行了 `go test ./...` 和 Linux 端到端冒烟测试，并完成 Windows 交叉编译和 vet 检查。自动密码认证已通过隔离 SSH 服务和真实 Windows OpenSSH 远端的组件联测，覆盖正确密码、错误密码、host key 拒绝、远端命令输出、会话保持、resize 和清理。
 
 仍未完成或未记录的验证包括 Windows 真机上的完整运行验收、key/agent 模式的远程端到端验收、MFA/keyboard-interactive 专门流程、自动重连、不同 Linux 发行版和旧内核、没有 CJK 字体的发行版组合，以及物理链路异常和多系统账户场景。interactive alias 已通过授权 Windows OpenSSH 远端组件联测。server-alive 已验证真实 OpenSSH argv、空闲保持、后续命令读取和回包黑洞触发的失败阈值清理。`go test -race ./...` 需要测试工具链支持 CGO，产品构建仍可使用 `CGO_ENABLED=0`。
 
 ## English documentation
 
-`terminal-use-go` is a Go MCP server for real terminal sessions on Windows amd64 and native Linux amd64. Agents can create sessions, type, press keys, wait for output, read the screen, resize, reset, and take screenshots. A human can attach to the same session and continue working in the original terminal.
+`terminal-use-go` is a Go MCP server for real terminal sessions on Windows amd64 and native Linux amd64/arm64. Agents can create sessions, type, press keys, wait for output, read the screen, resize, reset, and take screenshots. A human can attach to the same session and continue working in the original terminal.
 
 The project preserves the upstream [terminal-use](https://github.com/computer-agent-labs/terminal-use) v0.2.1 contract (`df3a3d4531dbb63ece50ce534a5044bcca017c68`), including the 13 base tool names, arguments, defaults, and embedded `tools.json`. The runtime is a self-contained Go binary with no Node.js or CGO requirement.
 
 ### Supported platforms
 
 - Windows amd64 with ConPTY, PowerShell, CMD, WSL, local SSH, and Windows Named Pipe Attach.
-- Linux amd64 with native Unix PTY, POSIX shells, and Unix Domain Socket Attach.
+- Linux amd64/arm64 with native Unix PTY, POSIX shells, and Unix Domain Socket Attach.
 
-The Windows release remains `terminal-use-<version>-windows-amd64.zip`. Linux is built from source with the standard Go toolchain. Go 1.27.3 is required by the current `go.mod`.
+`WINDOWS/amd64/scripts/package-release.ps1` builds `terminal-use-<version>-windows-amd64.zip`. Linux is built from source with the standard Go toolchain; `linux/scripts/build.sh [amd64|arm64]` writes the binary into the matching architecture's `bin/`. Go 1.27.3 is required by the current `go.mod`.
+
+The source tree separates platform implementations from the shared engine:
+
+- `WINDOWS/amd64/src/` holds the Windows/amd64 implementation and entrypoint; `WINDOWS/amd64/scripts/` holds release scripts.
+- `linux/common/src/` holds the implementation shared by amd64 and arm64; `linux/amd64/src/` and `linux/arm64/src/` hold only architecture-specific overrides.
+- `internal/` holds cross-platform code; `internal/platform/` selects the implementation for the target OS.
+- Each `*/bin/` and `*/dist/` directory holds only that target's binary or release archive and is ignored by git by default.
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o linux/arm64/bin/terminal-use-linux-arm64 ./linux/common/src/cmd/terminal-use
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o WINDOWS/amd64/bin/terminal-use.exe ./WINDOWS/amd64/src/cmd/terminal-use
+```
 
 ### Base tools and keep-alive
 
@@ -177,6 +202,6 @@ Screenshots return valid PNG data and support platform font fallback. Windows ch
 
 ### Verification scope and limitations
 
-Recorded Linux verification covers native PTY, shell, Attach, MCP, HTTP, screenshots, and shutdown, together with `linux/amd64` builds and Windows cross-compilation and vet checks. Automatic password authentication has been exercised against an isolated SSH service and a real Windows OpenSSH component test, covering correct and incorrect passwords, host-key rejection, remote command output, session persistence, resize, and cleanup.
+Recorded Linux verification covers native PTY, shell, Attach, MCP, HTTP, screenshots, and shutdown, together with `linux/amd64` and `linux/arm64` builds. On `linux/arm64`, `go test ./...` and the Linux end-to-end smoke test were run; Windows cross-compilation and vet checks were also completed. Automatic password authentication has been exercised against an isolated SSH service and a real Windows OpenSSH component test, covering correct and incorrect passwords, host-key rejection, remote command output, session persistence, resize, and cleanup.
 
 Recorded gaps include full Windows native runtime acceptance, remote end-to-end tests for key and agent modes, dedicated MFA or keyboard-interactive flows, automatic reconnect, multiple Linux distributions and older kernels, no-CJK-font environments, physical-link failure modes, and physical multi-account scenarios. Interactive alias has been exercised against an authorized Windows OpenSSH component. Server-alive has been verified through the real OpenSSH argv, idle session retention, subsequent command output, and cleanup after a response black hole. `go test -race ./...` requires CGO support in the test toolchain, while product builds remain available with `CGO_ENABLED=0`.

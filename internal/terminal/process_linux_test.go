@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"terminal-use-go/linux/common/src/terminallinux"
 )
 
 type linuxProcessInfo struct {
@@ -291,9 +293,9 @@ while :; do sleep 1; done
 }
 
 func TestLinuxTerminationFallbackKeepsLeaderAnchored(t *testing.T) {
-	originalOpen, originalRead := openLinuxPidfd, readLinuxProc
+	originalOpen, originalRead := terminallinux.OpenPidfd, terminallinux.ReadProc
 	t.Cleanup(func() {
-		openLinuxPidfd, readLinuxProc = originalOpen, originalRead
+		terminallinux.OpenPidfd, terminallinux.ReadProc = originalOpen, originalRead
 	})
 
 	cases := []struct {
@@ -305,28 +307,28 @@ func TestLinuxTerminationFallbackKeepsLeaderAnchored(t *testing.T) {
 		{
 			name: "pidfd unsupported",
 			install: func() {
-				openLinuxPidfd = func(int, int) (int, error) { return -1, syscall.ENOSYS }
+				terminallinux.OpenPidfd = func(int, int) (int, error) { return -1, syscall.ENOSYS }
 			},
 			wantNoError: true,
 		},
 		{
 			name: "pidfd descriptor exhausted",
 			install: func() {
-				openLinuxPidfd = func(int, int) (int, error) { return -1, syscall.EMFILE }
+				terminallinux.OpenPidfd = func(int, int) (int, error) { return -1, syscall.EMFILE }
 			},
 			wantErr: syscall.EMFILE,
 		},
 		{
 			name: "proc unreadable",
 			install: func() {
-				readLinuxProc = func(string) ([]os.DirEntry, error) { return nil, syscall.EACCES }
+				terminallinux.ReadProc = func(string) ([]os.DirEntry, error) { return nil, syscall.EACCES }
 			},
 			wantErr: syscall.EACCES,
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			openLinuxPidfd, readLinuxProc = originalOpen, originalRead
+			terminallinux.OpenPidfd, terminallinux.ReadProc = originalOpen, originalRead
 			command := `(trap '' TERM HUP; exec sleep 60) & printf 'FALLBACK-%s\n' "$!"; wait`
 			term, err := Start(Config{Shell: "/bin/sh", Command: &command, Cols: 80, Rows: 24})
 			if err != nil {
@@ -358,7 +360,7 @@ func TestLinuxTerminationFallbackKeepsLeaderAnchored(t *testing.T) {
 			if linuxProcessRunning(sid) {
 				t.Fatalf("fallback left leader %d running", sid)
 			}
-			openLinuxPidfd, readLinuxProc = originalOpen, originalRead
+			terminallinux.OpenPidfd, terminallinux.ReadProc = originalOpen, originalRead
 		})
 	}
 }

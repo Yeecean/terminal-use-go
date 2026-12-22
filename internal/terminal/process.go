@@ -100,7 +100,7 @@ func StartStream(spec StreamSpec) (*Terminal, error) {
 	screen := vt.NewEmulator(spec.Cols, spec.Rows)
 	screen.SetScrollbackMaxLines(spec.Scrollback)
 	t := &Terminal{
-		terminalPlatform: &terminalPlatform{}, emu: screen,
+		emu:      screen,
 		stream:   &streamBackend{reader: spec.Reader, writer: spec.Writer, close: spec.Close, wait: spec.Wait, resize: spec.Resize},
 		activity: make(chan struct{}), theme: spec.Theme, scrollback: spec.Scrollback,
 		writes: make(chan writeRequest, 256), stopWrites: make(chan struct{}),

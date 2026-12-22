@@ -5,17 +5,20 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"terminal-use-go/internal/platform"
+	"terminal-use-go/internal/ssh/askpassenv"
 )
 
 const (
-	askpassHelperEnv = "TERMINAL_USE_ASKPASS_HELPER"
-	askpassSocketEnv = "TERMINAL_USE_ASKPASS_SOCKET"
-	askpassNonceEnv  = "TERMINAL_USE_ASKPASS_NONCE"
-	askpassTargetEnv = "TERMINAL_USE_ASKPASS_TARGET"
-	askpassPurpose   = "ssh-password"
+	askpassHelperEnv = askpassenv.Helper
+	askpassSocketEnv = askpassenv.Socket
+	askpassNonceEnv  = askpassenv.Nonce
+	askpassTargetEnv = askpassenv.Target
+	askpassPurpose   = askpassenv.Purpose
 )
 
-var ErrAskpassUnsupported = errors.New("automatic SSH password authentication is unavailable on this platform")
+var ErrAskpassUnsupported = askpassenv.ErrUnsupported
 
 // HelperExecutable returns the fixed executable that owns the private
 // askpass entrypoint. SSH_ASKPASS must point at terminal-use itself, never at
@@ -34,21 +37,16 @@ func IsAskpassHelperProcess() bool {
 	return os.Getenv(askpassHelperEnv) == "1" && len(os.Args) == 2
 }
 
-type askpassState interface {
-	env(executable string) map[string]string
-	close() error
-}
-
 // AskpassBroker is a one-connection password delivery boundary. The password
 // is kept by the platform implementation and is never part of this type's
 // exported state, argv, or environment.
-type AskpassBroker struct{ state askpassState }
+type AskpassBroker struct{ state platform.Askpass }
 
 func NewAskpassBroker(password, target string, ttl time.Duration) (*AskpassBroker, error) {
 	if password == "" || target == "" || ttl <= 0 {
 		return nil, errors.New("invalid askpass broker parameters")
 	}
-	state, err := newPlatformAskpass(password, target, askpassPurpose, ttl)
+	state, err := platform.SSHNewAskpass(password, target, askpassPurpose, ttl)
 	if err != nil {
 		return nil, err
 	}
@@ -59,16 +57,16 @@ func (b *AskpassBroker) Env(helperExecutable string) map[string]string {
 	if b == nil || b.state == nil {
 		return nil
 	}
-	return b.state.env(helperExecutable)
+	return b.state.Env(helperExecutable)
 }
 
 func (b *AskpassBroker) Close() error {
 	if b == nil || b.state == nil {
 		return nil
 	}
-	return b.state.close()
+	return b.state.Close()
 }
 
 // RunAskpassHelper is called by the main executable only in its private
 // helper mode. The helper prints either the broker response or nothing.
-func RunAskpassHelper() error { return runPlatformAskpassHelper() }
+func RunAskpassHelper() error { return platform.SSHRunAskpassHelper() }

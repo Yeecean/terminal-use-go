@@ -16,7 +16,17 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"terminal-use-go/linux/common/src/terminallinux"
 )
+
+func linuxPlatformForTest(t *testing.T, term *Terminal) *terminallinux.Platform {
+	t.Helper()
+	p, ok := term.plat.(*terminallinux.Platform)
+	if !ok {
+		t.Fatalf("terminal platform is %T, want *terminallinux.Platform", term.plat)
+	}
+	return p
+}
 
 func linuxWaitScreen(t *testing.T, term *Terminal, want string) {
 	t.Helper()
@@ -121,7 +131,7 @@ func TestLinuxCloseCleansProcessGroupAndInterruptsPTY(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close did not interrupt blocked PTY read/write")
 	}
-	if _, err = term.master.Stat(); !errors.Is(err, os.ErrClosed) {
+	if _, err = linuxPlatformForTest(t, term).MasterFile().Stat(); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("master descriptor still open after Close: %v", err)
 	}
 	select {
@@ -166,7 +176,7 @@ func TestLinuxPTYNonblockingAndInterruptibleRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	flags, err := unix.FcntlInt(uintptr(term.masterFD), unix.F_GETFL, 0)
+	flags, err := unix.FcntlInt(uintptr(linuxPlatformForTest(t, term).MasterFD()), unix.F_GETFL, 0)
 	if err != nil {
 		_ = term.Close()
 		t.Fatal(err)
@@ -179,7 +189,7 @@ func TestLinuxPTYNonblockingAndInterruptibleRead(t *testing.T) {
 		_ = term.Close()
 		t.Fatal(err)
 	}
-	flags, err = unix.FcntlInt(uintptr(term.masterFD), unix.F_GETFL, 0)
+	flags, err = unix.FcntlInt(uintptr(linuxPlatformForTest(t, term).MasterFD()), unix.F_GETFL, 0)
 	if err != nil || flags&unix.O_NONBLOCK == 0 {
 		_ = term.Close()
 		t.Fatalf("Resize reset PTY to blocking mode: flags=0x%x err=%v", flags, err)
@@ -194,14 +204,14 @@ func TestLinuxPTYNonblockingAndInterruptibleRead(t *testing.T) {
 		_ = term.Close()
 		t.Fatal("blocked PTY read was not interrupted")
 	}
-	if _, err = term.master.Stat(); err != nil {
+	if _, err = linuxPlatformForTest(t, term).MasterFile().Stat(); err != nil {
 		_ = term.Close()
 		t.Fatalf("master closed before all I/O loops stopped: %v", err)
 	}
 	if err = term.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = term.master.Stat(); !errors.Is(err, os.ErrClosed) {
+	if _, err = linuxPlatformForTest(t, term).MasterFile().Stat(); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("master not closed after terminal Close: %v", err)
 	}
 }
@@ -223,7 +233,7 @@ func TestLinuxRepeatedCloseReleasesDescriptors(t *testing.T) {
 		if err = term.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = term.master.Stat(); !errors.Is(err, os.ErrClosed) {
+		if _, err = linuxPlatformForTest(t, term).MasterFile().Stat(); !errors.Is(err, os.ErrClosed) {
 			t.Fatalf("round %d left master open: %v", i, err)
 		}
 	}
@@ -306,7 +316,7 @@ func TestLinuxShellConfigAndDefaults(t *testing.T) {
 }
 
 func TestLinuxFontFallbackMissingFile(t *testing.T) {
-	if fonts := loadFirstFont([]string{filepath.Join(t.TempDir(), "missing.ttc")}); len(fonts) != 0 {
+	if fonts := terminallinux.LoadFirstFont([]string{filepath.Join(t.TempDir(), "missing.ttc")}); len(fonts) != 0 {
 		t.Fatalf("missing font returned %d entries", len(fonts))
 	}
 }

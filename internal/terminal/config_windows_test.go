@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/xpty"
+	"terminal-use-go/WINDOWS/amd64/src/terminalwin"
 )
 
 func stringPtr(s string) *string { return &s }
@@ -32,7 +33,7 @@ func TestCommandConfig(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pty, err := StartProcess(cmd, 160, 30)
+			pty, err := terminalwin.StartProcess(cmd, 160, 30)
 			if err != nil {
 				t.Fatal(err)
 			}

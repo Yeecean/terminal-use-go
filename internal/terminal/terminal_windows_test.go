@@ -13,8 +13,18 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"terminal-use-go/WINDOWS/amd64/src/terminalwin"
 	"tuios.dev/vt"
 )
+
+func windowsPlatformForTest(t *testing.T, term *Terminal) *terminalwin.Platform {
+	t.Helper()
+	p, ok := term.plat.(*terminalwin.Platform)
+	if !ok {
+		t.Fatalf("terminal platform is %T, want *terminalwin.Platform", term.plat)
+	}
+	return p
+}
 
 func TestTerminalFinalOutput(t *testing.T) {
 	cmd := `(for /L %i in (1,1,3000) do @echo long-output-%i) & echo FINAL-MARKER-42 & exit /b 3`
@@ -191,7 +201,7 @@ func sessionHandles(term *Terminal, pipes []uintptr) (int, int, error) {
 		entries := unsafe.Slice((*handleEntry)(unsafe.Pointer(&words[2])), int(words[0]))
 		processes, openedPipes := 0, 0
 		for _, entry := range entries {
-			if id, err := windows.GetProcessId(entry.handle); err == nil && id == uint32(term.cmd.Process.Pid) {
+			if id, err := windows.GetProcessId(entry.handle); err == nil && id == uint32(term.PID()) {
 				processes++
 			}
 			for _, pipe := range pipes {
@@ -214,7 +224,8 @@ func TestTerminalReleasesOwnedHandles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pipes := []uintptr{term.pty.InPipeReadFd(), term.pty.InPipeWriteFd(), term.pty.OutPipeReadFd(), term.pty.OutPipeWriteFd(), term.output.Fd()}
+		plat := windowsPlatformForTest(t, term)
+		pipes := []uintptr{plat.PTY().InPipeReadFd(), plat.PTY().InPipeWriteFd(), plat.PTY().OutPipeReadFd(), plat.PTY().OutPipeWriteFd(), plat.OutputFile().Fd()}
 		p, b, err := sessionHandles(term, pipes)
 		if err != nil {
 			_ = term.Close()
@@ -242,7 +253,7 @@ func TestRetainedProcessHandleIsDetected(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	held, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(term.cmd.Process.Pid))
+	held, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(term.PID()))
 	if err != nil {
 		t.Fatal(err)
 	}

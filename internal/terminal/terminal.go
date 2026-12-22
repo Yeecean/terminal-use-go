@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	runtimeplatform "terminal-use-go/internal/platform"
 	"tuios.dev/vt"
 )
 
@@ -28,7 +29,7 @@ type writeRequest struct {
 
 // Terminal owns a process, its PTY and its VT screen.
 type Terminal struct {
-	*terminalPlatform
+	plat        runtimeplatform.Terminal
 	cmd         *exec.Cmd
 	stream      *streamBackend
 	mu          sync.Mutex
@@ -78,13 +79,13 @@ func Start(config Config) (*Terminal, error) {
 }
 
 func startCommand(cmd *exec.Cmd, cols, rows, scrollback int, theme string, isCommand bool) (*Terminal, error) {
-	platform, err := startPlatform(cmd, cols, rows)
+	platform, err := runtimeplatform.NewTerminal(cmd, cols, rows)
 	if err != nil {
 		return nil, err
 	}
 	screen := vt.NewEmulator(cols, rows)
 	screen.SetScrollbackMaxLines(scrollback)
-	t := &Terminal{terminalPlatform: platform, cmd: cmd, emu: screen, activity: make(chan struct{}), isCommand: isCommand, theme: theme, scrollback: scrollback, writes: make(chan writeRequest, 256), stopWrites: make(chan struct{}), readDone: make(chan struct{}), processDone: make(chan struct{}), writerDone: make(chan struct{}), done: make(chan struct{})}
+	t := &Terminal{plat: platform, cmd: cmd, emu: screen, activity: make(chan struct{}), isCommand: isCommand, theme: theme, scrollback: scrollback, writes: make(chan writeRequest, 256), stopWrites: make(chan struct{}), readDone: make(chan struct{}), processDone: make(chan struct{}), writerDone: make(chan struct{}), done: make(chan struct{})}
 	go t.readLoop()
 	go t.writeLoop()
 	go t.waitLoop()
@@ -176,11 +177,6 @@ func (t *Terminal) writeLoop() {
 
 // Resize changes the PTY and VT together. Zero preserves that dimension.
 func (t *Terminal) Resize(cols, rows int) error {
-	t.ptyMu.Lock()
-	defer t.ptyMu.Unlock()
-	if t.ptyClosed {
-		return ErrClosed
-	}
 	t.mu.Lock()
 	if cols == 0 {
 		cols = t.emu.Width()
@@ -256,7 +252,7 @@ func (t *Terminal) waitLoop() {
 	t.mu.Lock()
 	var ptyErr error
 	if t.stream == nil {
-		ptyErr = t.ptyErr
+		ptyErr = t.ptyError()
 	}
 	t.result = Result{ExitCode: code, Err: errors.Join(err, t.ioErr, ptyErr)}
 	t.mu.Unlock()

@@ -15,7 +15,7 @@ func TestSoftResetKeepsProcessAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	pid := term.cmd.Process.Pid
+	pid := term.PID()
 	dir := t.TempDir()
 	command := fmt.Sprintf("Set-Location '%s'; $p1keep = 6 * 7; Write-Output ('p1-before-' + $p1keep)\r", strings.ReplaceAll(dir, "'", "''"))
 	if err = term.Write(context.Background(), []byte(command)); err != nil {
@@ -33,7 +33,7 @@ func TestSoftResetKeepsProcessAndState(t *testing.T) {
 	if strings.Contains(strings.Join(term.Screen(), "\n"), "p1-before-42") {
 		t.Fatal("old screen remained after reset")
 	}
-	if term.cmd.Process.Pid != pid {
+	if term.PID() != pid {
 		t.Fatal("soft reset replaced process")
 	}
 	if err = term.Write(context.Background(), []byte("Write-Output ('p1-after-' + $p1keep); (Get-Location).Path\r")); err != nil {
