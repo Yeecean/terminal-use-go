@@ -13,3 +13,7 @@ tests/p0probe/p0-screenshot.png
 !/linux/*/bin/.gitkeep
 /linux/*/dist/*
 !/linux/*/dist/.gitkeep
+/ANDROID/*/bin/*
+!/ANDROID/*/bin/.gitkeep
+/ANDROID/*/dist/*
+!/ANDROID/*/dist/.gitkeep

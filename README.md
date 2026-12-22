@@ -10,6 +10,7 @@
 
 - Windows amd64：ConPTY、PowerShell、CMD、WSL、本地 SSH 和 Windows Named Pipe Attach。
 - Linux amd64/arm64：原生 Unix PTY、POSIX shell（依次使用 `$SHELL`、`/bin/bash`、`/bin/sh`）和 Unix Domain Socket Attach。
+- Android arm64（手机）：Go Android 目标，复用 Linux PTY/Attach/SSH 实现，并带 Termux/Android shell 与系统 CJK 字体探测。
 
 Windows 发布包由 `WINDOWS/amd64/scripts/package-release.ps1` 生成 `terminal-use-<version>-windows-amd64.zip`。Linux 使用标准 Go 工具链从源码构建，`linux/scripts/build.sh [amd64|arm64]` 会把二进制放到对应架构的 `bin/`。
 
@@ -26,14 +27,24 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o linux/arm64/bin/terminal-use-l
 
 # Windows amd64
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o WINDOWS/amd64/bin/terminal-use.exe ./WINDOWS/amd64/src/cmd/terminal-use
+
+# Android arm64（手机）
+ANDROID/arm64/scripts/build.sh
 ```
 
 ### 源码与产物布局
 
 - `WINDOWS/amd64/src/`：Windows/amd64 专用实现与入口；`WINDOWS/amd64/scripts/` 是发布脚本。
 - `linux/common/src/`：Linux amd64/arm64 共用实现；`linux/amd64/src/` 和 `linux/arm64/src/` 只放架构特化代码。
+- `ANDROID/arm64/src/`：手机目标与 Android 默认可执行文件；`ANDROID/arm64/scripts/` 是手机构建和打包脚本。
 - `internal/`：跨平台共享代码；`internal/platform/` 负责选择对应平台的实现。
 - `*/bin/` 和 `*/dist/`：各架构的构建产物与发布包，默认不提交到 git。
+
+### 手机（Android arm64）
+
+`ANDROID/arm64/scripts/build.sh` 生成 `ANDROID/arm64/bin/terminal-use-android-arm64`。它使用 Go 的原生 Android 构建，需要手机提供 `/system/bin/linker64`；当前的 DSH Ubuntu proot 和 Termux 都提供该路径。
+
+手机默认 shell 按 `$SHELL`、Termux 的 `$PREFIX/bin/bash` / `$PREFIX/bin/sh`、`/bin/bash`、`/bin/sh`、`/system/bin/sh` 的顺序选择。截图会优先探测 Android 系统字体；Attach 在 `$XDG_RUNTIME_DIR` 不可用时回退到 `/tmp`，没有 `/tmp` 时使用 `$TMPDIR` 或 `$PREFIX/tmp`。
 
 默认会话工作目录是进程启动目录，也可通过 `--cwd` 或每个会话的 `cwd` 指定。`terminal-use skills-dir` 会输出与可执行文件相邻的 `skills/terminal-use/SKILL.md` 所在目录。部署 Linux 二进制时，将仓库的 `skills/` 目录放在二进制旁边即可携带技能文件。
 
@@ -143,7 +154,7 @@ export TERMINAL_USE_HTTP_TOKEN="<long random secret>"
 
 ### 验证范围和限制
 
-已记录的 Linux 验证覆盖原生 PTY、shell、Attach、MCP、HTTP、截图和关闭路径，包含 `linux/amd64` 与 `linux/arm64` 构建；`linux/arm64` 上运行了 `go test ./...` 和 Linux 端到端冒烟测试，并完成 Windows 交叉编译和 vet 检查。自动密码认证已通过隔离 SSH 服务和真实 Windows OpenSSH 远端的组件联测，覆盖正确密码、错误密码、host key 拒绝、远端命令输出、会话保持、resize 和清理。
+已记录的 Linux 验证覆盖原生 PTY、shell、Attach、MCP、HTTP、截图和关闭路径，包含 `linux/amd64` 与 `linux/arm64` 构建；`linux/arm64` 上运行了 `go test ./...` 和 Linux 端到端冒烟测试，并完成 Windows 交叉编译和 vet 检查。Android/arm64 手机目标也已在当前手机上通过同一套端到端冒烟测试（5 组 104 项）。自动密码认证已通过隔离 SSH 服务和真实 Windows OpenSSH 远端的组件联测，覆盖正确密码、错误密码、host key 拒绝、远端命令输出、会话保持、resize 和清理。
 
 仍未完成或未记录的验证包括 Windows 真机上的完整运行验收、key/agent 模式的远程端到端验收、MFA/keyboard-interactive 专门流程、自动重连、不同 Linux 发行版和旧内核、没有 CJK 字体的发行版组合，以及物理链路异常和多系统账户场景。interactive alias 已通过授权 Windows OpenSSH 远端组件联测。server-alive 已验证真实 OpenSSH argv、空闲保持、后续命令读取和回包黑洞触发的失败阈值清理。`go test -race ./...` 需要测试工具链支持 CGO，产品构建仍可使用 `CGO_ENABLED=0`。
 
@@ -157,6 +168,7 @@ The project preserves the upstream [terminal-use](https://github.com/computer-ag
 
 - Windows amd64 with ConPTY, PowerShell, CMD, WSL, local SSH, and Windows Named Pipe Attach.
 - Linux amd64/arm64 with native Unix PTY, POSIX shells, and Unix Domain Socket Attach.
+- Android arm64 (phone): Go's Android target reusing the Linux PTY/Attach/SSH implementation, with Termux/Android shell and CJK-font defaults.
 
 `WINDOWS/amd64/scripts/package-release.ps1` builds `terminal-use-<version>-windows-amd64.zip`. Linux is built from source with the standard Go toolchain; `linux/scripts/build.sh [amd64|arm64]` writes the binary into the matching architecture's `bin/`. Go 1.27.3 is required by the current `go.mod`.
 
@@ -164,13 +176,21 @@ The source tree separates platform implementations from the shared engine:
 
 - `WINDOWS/amd64/src/` holds the Windows/amd64 implementation and entrypoint; `WINDOWS/amd64/scripts/` holds release scripts.
 - `linux/common/src/` holds the implementation shared by amd64 and arm64; `linux/amd64/src/` and `linux/arm64/src/` hold only architecture-specific overrides.
+- `ANDROID/arm64/src/` holds the phone target and Android defaults; `ANDROID/arm64/scripts/` holds phone build and packaging scripts.
 - `internal/` holds cross-platform code; `internal/platform/` selects the implementation for the target OS.
 - Each `*/bin/` and `*/dist/` directory holds only that target's binary or release archive and is ignored by git by default.
 
 ```sh
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o linux/arm64/bin/terminal-use-linux-arm64 ./linux/common/src/cmd/terminal-use
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o WINDOWS/amd64/bin/terminal-use.exe ./WINDOWS/amd64/src/cmd/terminal-use
+ANDROID/arm64/scripts/build.sh
 ```
+
+### Phone (Android arm64)
+
+`ANDROID/arm64/scripts/build.sh` builds `ANDROID/arm64/bin/terminal-use-android-arm64` with Go's native Android target. It requires `/system/bin/linker64`, which both the current DSH Ubuntu proot and Termux provide.
+
+The phone default shell prefers `$SHELL`, then Termux's `$PREFIX/bin/bash` / `$PREFIX/bin/sh`, `/bin/bash`, `/bin/sh`, and `/system/bin/sh`. Screenshots probe Android system CJK fonts first. Attach falls back to `/tmp`, then `$TMPDIR` or `$PREFIX/tmp`, when `$XDG_RUNTIME_DIR` is unusable.
 
 ### Base tools and keep-alive
 
@@ -202,6 +222,6 @@ Screenshots return valid PNG data and support platform font fallback. Windows ch
 
 ### Verification scope and limitations
 
-Recorded Linux verification covers native PTY, shell, Attach, MCP, HTTP, screenshots, and shutdown, together with `linux/amd64` and `linux/arm64` builds. On `linux/arm64`, `go test ./...` and the Linux end-to-end smoke test were run; Windows cross-compilation and vet checks were also completed. Automatic password authentication has been exercised against an isolated SSH service and a real Windows OpenSSH component test, covering correct and incorrect passwords, host-key rejection, remote command output, session persistence, resize, and cleanup.
+Recorded Linux verification covers native PTY, shell, Attach, MCP, HTTP, screenshots, and shutdown, together with `linux/amd64` and `linux/arm64` builds. On `linux/arm64`, `go test ./...` and the Linux end-to-end smoke test were run; Windows cross-compilation and vet checks were also completed. The Android/arm64 phone target also passed the same end-to-end smoke test on the current phone (5 groups, 104 checks). Automatic password authentication has been exercised against an isolated SSH service and a real Windows OpenSSH component test, covering correct and incorrect passwords, host-key rejection, remote command output, session persistence, resize, and cleanup.
 
 Recorded gaps include full Windows native runtime acceptance, remote end-to-end tests for key and agent modes, dedicated MFA or keyboard-interactive flows, automatic reconnect, multiple Linux distributions and older kernels, no-CJK-font environments, physical-link failure modes, and physical multi-account scenarios. Interactive alias has been exercised against an authorized Windows OpenSSH component. Server-alive has been verified through the real OpenSSH argv, idle session retention, subsequent command output, and cleanup after a response black hole. `go test -race ./...` requires CGO support in the test toolchain, while product builds remain available with `CGO_ENABLED=0`.

@@ -53,7 +53,15 @@ func localRuntimeDir() string {
 	if root, ok := privateRuntimeBase(); ok {
 		return filepath.Join(root, "terminal-use")
 	}
-	return filepath.Join("/tmp", fmt.Sprintf("terminal-use-%d", os.Geteuid()))
+	base := "/tmp"
+	if info, err := os.Stat(base); err != nil || !info.IsDir() {
+		if tmp := os.Getenv("TMPDIR"); filepath.IsAbs(tmp) {
+			base = tmp
+		} else if prefix := os.Getenv("PREFIX"); filepath.IsAbs(prefix) {
+			base = filepath.Join(prefix, "tmp")
+		}
+	}
+	return filepath.Join(base, fmt.Sprintf("terminal-use-%d", os.Geteuid()))
 }
 
 func privateRuntimeBase() (string, bool) {
