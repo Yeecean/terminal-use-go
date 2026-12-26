@@ -66,13 +66,16 @@ func writeSSHConfigHosts(t *testing.T, includePassword bool) string {
 func writeSSHCredentials(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.Chmod(dir, 0700); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	path := filepath.Join(dir, "credentials.json")
 	if err := os.WriteFile(path, []byte(`{"version":1,"passwords":{"pw":"synthetic-password"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	restrictPrivateFile(t, path)
 	return path
 }
 
@@ -94,13 +97,13 @@ func TestConfigureSSHRegistersToolsAndSupportsPasswordConfiguration(t *testing.T
 		t.Skip("OpenSSH client unavailable")
 	}
 	server := newSSHTestServer(t)
-	if runtime.GOOS == "linux" {
+	if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
 		if err := ConfigureSSH(server, writeSSHConfig(t), "", writeSSHCredentials(t)); err != nil {
 			t.Fatal(err)
 		}
 	} else {
 		if err := ConfigureSSH(newSSHTestServer(t), writeSSHConfig(t), "", writeSSHCredentials(t)); !errors.Is(err, sshpkg.ErrUnsupportedPlatform) {
-			t.Fatalf("non-Linux credentials error = %v, want ErrUnsupportedPlatform", err)
+			t.Fatalf("non-Linux/non-Windows credentials error = %v, want ErrUnsupportedPlatform", err)
 		}
 		if err := ConfigureSSH(server, writeSSHConfigHosts(t, false), ""); err != nil {
 			t.Fatal(err)

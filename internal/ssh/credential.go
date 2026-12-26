@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"unicode"
 	"unicode/utf8"
+
+	"terminal-use-go/internal/platform"
 )
 
 var (
@@ -63,12 +65,19 @@ func ParseCredentials(data []byte) (*Credentials, error) {
 	return credentials, nil
 }
 
-// LoadCredentials reads credentials only after Linux ownership, mode, parent
-// directory, regular-file, and symlink checks have passed. Windows returns a
-// clear error until its ACL implementation is validated on a real host.
+// LoadCredentials reads credentials only after platform ownership, permission
+// (POSIX mode on Linux, NTFS ACL on Windows), regular-file, and symlink/reparse
+// checks have passed. On Windows it reads from the same verified file handle.
 func LoadCredentials(path string) (*Credentials, error) {
 	if err := validateAbsolutePath(path, "ssh credentials path"); err != nil {
 		return nil, err
+	}
+	if runtime.GOOS == "windows" && platform.SSHReadPrivateFile != nil {
+		data, err := platform.SSHReadPrivateFile(path)
+		if err != nil {
+			return nil, err
+		}
+		return ParseCredentials(data)
 	}
 	if err := CheckPrivateFile(path); err != nil {
 		return nil, err
@@ -80,9 +89,18 @@ func LoadCredentials(path string) (*Credentials, error) {
 	return ParseCredentials(data)
 }
 
-// CheckPrivateFile applies the minimum P1 private-file policy to a credentials
-// file. It intentionally returns ErrUnsupportedPlatform on non-Linux systems.
+// CheckPrivateFile applies the platform private-file policy to a credentials
+// file. Supported on Linux (POSIX owner/mode) and Windows (NTFS owner/DACL).
 func CheckPrivateFile(path string) error {
+	if runtime.GOOS == "windows" {
+		if err := validateAbsolutePath(path, "private file path"); err != nil {
+			return err
+		}
+		if platform.SSHCheckPrivateFile == nil {
+			return ErrUnsupportedPlatform
+		}
+		return platform.SSHCheckPrivateFile(path)
+	}
 	if runtime.GOOS != "linux" {
 		return ErrUnsupportedPlatform
 	}

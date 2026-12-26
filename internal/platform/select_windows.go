@@ -34,6 +34,8 @@ func init() {
 		return sshwin.New(password, target, purpose, ttl)
 	}
 	SSHRunAskpassHelper = sshwin.RunHelper
+	SSHCheckPrivateFile = sshwin.CheckPrivateFile
+	SSHReadPrivateFile = sshwin.ReadPrivateFile
 
 	MCPDefaultExecutableName = mcpwin.DefaultExecutableName
 	MCPAttachShellName = mcpwin.AttachShellName

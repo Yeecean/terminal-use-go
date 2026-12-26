@@ -168,10 +168,10 @@ func TestStartPasswordClientAuthenticatesWithStrictHostKeyAndResizes(t *testing.
 		t.Fatal(err)
 	}
 	defer term.Close()
-	select {
-	case <-term.Activity():
-	case <-time.After(2 * time.Second):
-		t.Fatal("SSH PTY output did not arrive")
+	waitCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if matched, err := term.WaitPattern(waitCtx, "^ready$"); err != nil || !matched.Matched {
+		t.Fatalf("SSH PTY output did not arrive: matched=%+v err=%v", matched, err)
 	}
 	if err := term.Resize(100, 40); err != nil {
 		t.Fatal(err)

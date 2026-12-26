@@ -101,7 +101,7 @@ func TestLoadCredentialsRejectsRelativePathAndUnsupportedPlatform(t *testing.T) 
 	if _, err := LoadCredentials("credentials.json"); err == nil {
 		t.Fatal("relative credentials path was accepted")
 	}
-	if runtime.GOOS != "linux" {
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
 		if !errors.Is(CheckPrivateFile(filepath.Join(string(filepath.Separator), "credentials.json")), ErrUnsupportedPlatform) {
 			t.Fatal("expected explicit platform error")
 		}

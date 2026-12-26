@@ -53,6 +53,8 @@ var (
 	AttachIsExpectedDisconnect func(err error) bool
 	SSHNewAskpass              func(password, target, purpose string, ttl time.Duration) (Askpass, error)
 	SSHRunAskpassHelper        func() error
+	SSHCheckPrivateFile        func(path string) error
+	SSHReadPrivateFile         func(path string) ([]byte, error)
 	MCPDefaultExecutableName   func() string
 	MCPAttachShellName         func() string
 	MCPAttachCommand           func(exe string, id int, path string) string

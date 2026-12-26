@@ -422,11 +422,11 @@ func TestProductStdioSessions(t *testing.T) {
 	success := call("terminal_batch", map[string]any{"sessionId": id, "actions": []any{
 		map[string]any{"type": "type", "text": "Write-Output ('p2-batch-' + 42)"}, map[string]any{"type": "press", "key": "Enter"}, map[string]any{"type": "wait", "pattern": "^p2-batch-42$", "timeoutMs": 5000},
 	}}, false)
-	if !strings.Contains(success, "Ran all 3") || !hasLine(success, "p2-batch-42") {
+	if !strings.Contains(success, "Ran all 3") || !hasLine(strings.ReplaceAll(success, "▌", ""), "p2-batch-42") {
 		t.Fatalf("batch success: %s", success)
 	}
-	pasted := call("terminal_batch", map[string]any{"sessionId": id, "actions": []any{map[string]any{"type": "paste", "text": "Write-Output ('p2-paste-' + 4)"}, map[string]any{"type": "press", "key": "Enter"}, map[string]any{"type": "wait", "ms": 10}}}, false)
-	if !hasLine(pasted, "p2-paste-4") {
+	pasted := call("terminal_batch", map[string]any{"sessionId": id, "actions": []any{map[string]any{"type": "paste", "text": "Write-Output ('p2-paste-' + 4)"}, map[string]any{"type": "press", "key": "Enter"}, map[string]any{"type": "wait", "pattern": "^p2-paste-4$", "timeoutMs": 5000}}}, false)
+	if !hasLine(strings.ReplaceAll(pasted, "▌", ""), "p2-paste-4") {
 		t.Fatalf("batch paste: %s", pasted)
 	}
 	call("terminal_batch", map[string]any{"sessionId": id, "actions": []any{map[string]any{"type": "type", "text": "$p2InvalidBatch=1\n"}, map[string]any{"type": "press", "key": "not-a-key"}}}, true)
