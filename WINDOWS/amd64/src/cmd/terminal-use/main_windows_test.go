@@ -181,6 +181,10 @@ func TestProductStdioSessions(t *testing.T) {
 		t.Fatalf("configured cwd missing from create result: %s", created)
 	}
 	call("terminal_type", map[string]any{"sessionId": id, "text": "Write-Output ($pwd.ProviderPath)\n"}, false)
+	cwdWait := call("terminal_wait", map[string]any{"sessionId": id, "pattern": "^" + regexp.QuoteMeta(cwd) + "$", "timeoutMs": 15000}, false)
+	if !strings.Contains(cwdWait, "matched") {
+		t.Fatalf("shell did not output configured cwd: %s", cwdWait)
+	}
 	result := call("terminal_read", map[string]any{"sessionId": id, "cursor": false}, false)
 	if !hasLine(result, cwd) {
 		t.Fatalf("shell did not start in configured cwd: %s", result)
@@ -191,7 +195,10 @@ func TestProductStdioSessions(t *testing.T) {
 	}
 	result = call("terminal_type", map[string]any{"sessionId": id, "text": "Write-Output ('p2-result-' + ($p2state + 3))\n"}, false)
 	if !strings.Contains(result, "p2-result-42") {
-		t.Fatal("computed result missing after second request")
+		result = call("terminal_wait", map[string]any{"sessionId": id, "pattern": "^p2-result-42$", "timeoutMs": 10000}, false)
+		if !strings.Contains(result, "matched") {
+			t.Fatalf("computed result missing after second request: %s", result)
+		}
 	}
 	pipePath := fmt.Sprintf(`\\.\pipe\terminal-use-%d-%d`, cmd.Process.Pid, id)
 	if !strings.Contains(created, pipePath) {

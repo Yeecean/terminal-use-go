@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -184,5 +185,96 @@ func TestHTTPStopClosesSessions(t *testing.T) {
 	}
 	if live := manager.List(); len(live) != 0 {
 		t.Fatalf("sessions survived stop: %+v", live)
+	}
+}
+
+func TestHTTPSharedSessionKeepAlive(t *testing.T) {
+	exe := productExe(t)
+	const token = "http-shared-token"
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	cmd := exec.Command(exe, "--transport", "http", "--listen", "127.0.0.1:0")
+	cmd.Env = append(os.Environ(), product.HTTPTokenEnv+"="+token)
+	stderrPipe, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+	})
+	var endpoint string
+	scanner := bufio.NewScanner(stderrPipe)
+	for scanner.Scan() {
+		if match := regexp.MustCompile(`listening.*addr=(\S+)`).FindStringSubmatch(scanner.Text()); match != nil {
+			endpoint = "http://" + match[1] + "/mcp"
+			break
+		}
+	}
+	if endpoint == "" {
+		t.Fatal("HTTP mode did not report its address")
+	}
+	connect := func(name string) *sdk.ClientSession {
+		t.Helper()
+		client := sdk.NewClient(&sdk.Implementation{Name: name, Version: "1"}, nil)
+		cs, e := client.Connect(ctx, &sdk.StreamableClientTransport{
+			Endpoint:   endpoint,
+			HTTPClient: &http.Client{Transport: tokenTransport{token: token}},
+		}, nil)
+		if e != nil {
+			t.Fatalf("%s connect: %v", name, e)
+		}
+		return cs
+	}
+	callText := func(cs *sdk.ClientSession, name string, args map[string]any) string {
+		t.Helper()
+		res, e := cs.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
+		if e != nil || res.IsError {
+			t.Fatalf("%s failed: err=%v res=%+v", name, e, res)
+		}
+		var b strings.Builder
+		for _, c := range res.Content {
+			if tc, ok := c.(*sdk.TextContent); ok {
+				b.WriteString(tc.Text)
+			}
+		}
+		return b.String()
+	}
+
+	csA := connect("http-client-a")
+	created := callText(csA, "terminal_create", map[string]any{"label": "http-shared"})
+	match := regexp.MustCompile(`Created session (\d+)`).FindStringSubmatch(created)
+	if len(match) != 2 {
+		_ = csA.Close()
+		t.Fatalf("create output missing session id: %s", created)
+	}
+	id, err := strconv.Atoi(match[1])
+	if err != nil {
+		_ = csA.Close()
+		t.Fatal(err)
+	}
+	callText(csA, "terminal_type", map[string]any{"sessionId": id, "text": "$winShared = 40\n"})
+	if err = csA.Close(); err != nil {
+		t.Fatalf("client A close: %v", err)
+	}
+
+	csB := connect("http-client-b")
+	defer csB.Close()
+	listed := callText(csB, "terminal_list", map[string]any{})
+	if !strings.Contains(listed, "http-shared") || !strings.Contains(listed, `\\.\pipe\terminal-use-`) {
+		t.Fatalf("client B terminal_list missing shared session or attach pipe: %s", listed)
+	}
+	callText(csB, "terminal_type", map[string]any{"sessionId": id, "text": "Write-Output ('win-http-shared-' + ($winShared + 2))\n"})
+	waited := callText(csB, "terminal_wait", map[string]any{"sessionId": id, "pattern": "^win-http-shared-42$", "timeoutMs": 15000})
+	if !strings.Contains(waited, "matched") {
+		t.Fatalf("client B did not observe shared session state: %s", waited)
+	}
+	callText(csB, "terminal_destroy", map[string]any{"sessionId": id})
+	afterDestroy := callText(csB, "terminal_list", map[string]any{})
+	if !strings.Contains(afterDestroy, "No sessions") {
+		t.Fatalf("sessions remained after destroy: %s", afterDestroy)
 	}
 }
