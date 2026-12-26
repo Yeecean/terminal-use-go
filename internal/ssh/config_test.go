@@ -1,27 +1,40 @@
 package ssh
 
 import (
+	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
+func testAbsJSONPath(t *testing.T, name string) string {
+	t.Helper()
+	encoded, err := json.Marshal(filepath.Join(t.TempDir(), name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
+}
+
 func TestParseConfigDefaultsAndAuthModes(t *testing.T) {
+	knownHosts := testAbsJSONPath(t, "known_hosts")
+	identityFile := testAbsJSONPath(t, "id_ed25519")
 	config, err := ParseConfig([]byte(`{
 		"version":1,
 		"hosts":{
 			"direct-key":{
 				"hostname":"192.0.2.10","username":"operator",
-				"known_hosts_file":"/private/ssh/known_hosts",
-				"auth":{"type":"key","identity_file":"/private/ssh/id_ed25519"}
+				"known_hosts_file":` + knownHosts + `,
+				"auth":{"type":"key","identity_file":` + identityFile + `}
 			},
 			"alias-agent":{
 				"ssh_config_alias":"lab-via-jump",
-				"known_hosts_file":"/private/ssh/known_hosts",
+				"known_hosts_file":` + knownHosts + `,
 				"auth":{"type":"agent"}
 			},
 			"manual":{
 				"hostname":"host.example","username":"operator","port":2200,
-				"known_hosts_file":"/private/ssh/known_hosts",
+				"known_hosts_file":` + knownHosts + `,
 				"auth":{"type":"interactive"},
 				"connect_timeout_seconds":30,"auth_timeout_seconds":90,
 				"server_alive_interval_seconds":0,"server_alive_count_max":0
@@ -43,7 +56,8 @@ func TestParseConfigDefaultsAndAuthModes(t *testing.T) {
 }
 
 func TestParseConfigRejectsStrictSchemaViolations(t *testing.T) {
-	base := `{"version":1,"hosts":{"lab":{"hostname":"host.example","username":"u","known_hosts_file":"/private/known_hosts","auth":{"type":"interactive"}}}}`
+	knownHosts := testAbsJSONPath(t, "known_hosts")
+	base := `{"version":1,"hosts":{"lab":{"hostname":"host.example","username":"u","known_hosts_file":` + knownHosts + `,"auth":{"type":"interactive"}}}}`
 	cases := map[string]string{
 		"duplicate key":         strings.Replace(base, `"hostname":"host.example"`, `"hostname":"host.example","hostname":"other.example"`, 1),
 		"unknown field":         strings.Replace(base, `"auth":{"type":"interactive"}`, `"auth":{"type":"interactive","extra":true}`, 1),

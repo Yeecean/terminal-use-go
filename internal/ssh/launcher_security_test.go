@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -44,8 +45,12 @@ func TestBuildKeyUsesOnlyFixedArgv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	nullConfig := "/dev/null"
+	if runtime.GOOS == "windows" {
+		nullConfig = "NUL"
+	}
 	want := []string{
-		"-F", "/dev/null",
+		"-F", nullConfig,
 		"-o", "StrictHostKeyChecking=yes",
 		"-o", "UserKnownHostsFile=" + spec.KnownHostsFile,
 		"-o", "GlobalKnownHostsFile=none",

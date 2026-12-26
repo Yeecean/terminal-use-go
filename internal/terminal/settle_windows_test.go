@@ -50,8 +50,8 @@ func TestPerformNoOutputAndContinuousTimeout(t *testing.T) {
 	if err != nil || noOutput.TimedOut || noOutput.Received != 0 || noOutput.Elapsed < 450*time.Millisecond {
 		t.Fatalf("no output=%+v err=%v", noOutput, err)
 	}
-	busy, err := term.Perform(ctx, SettleOptions{Idle: durationPtr(200 * time.Millisecond), MaxWait: durationPtr(800 * time.Millisecond)}, func(ctx context.Context) error {
-		return term.TypeText(ctx, "1..30 | ForEach-Object { Write-Output ('p1-settle-live-' + $_); Start-Sleep -Milliseconds 100 }\n")
+	busy, err := term.Perform(ctx, SettleOptions{Idle: durationPtr(400 * time.Millisecond), MaxWait: durationPtr(1200 * time.Millisecond)}, func(ctx context.Context) error {
+		return term.TypeText(ctx, "1..40 | ForEach-Object { Write-Output ('p1-settle-live-' + $_); Start-Sleep -Milliseconds 50 }\n")
 	})
 	if err != nil || !busy.TimedOut || busy.Received == 0 {
 		t.Fatalf("continuous=%+v err=%v", busy, err)

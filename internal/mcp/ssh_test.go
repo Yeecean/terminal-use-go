@@ -3,9 +3,11 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -34,18 +36,26 @@ func newSSHTestServer(t *testing.T) *Server {
 }
 
 func writeSSHConfig(t *testing.T) string {
+	return writeSSHConfigHosts(t, true)
+}
+
+func writeSSHConfigHosts(t *testing.T, includePassword bool) string {
 	t.Helper()
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "ssh-config.json")
 	known := filepath.Join(dir, "known-hosts")
 	identity := filepath.Join(dir, "private-key")
-	knownJSON, _ := json.Marshal(filepath.ToSlash(known))
-	identityJSON, _ := json.Marshal(filepath.ToSlash(identity))
+	knownJSON, _ := json.Marshal(known)
+	identityJSON, _ := json.Marshal(identity)
+	passwordEntry := ""
+	if includePassword {
+		passwordEntry = `,
+		"password":{"hostname":"password.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"password","password_ref":"pw","automatic":true}}`
+	}
 	data := `{"version":1,"hosts":{
 		"manual":{"hostname":"manual.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"interactive"}},
 		"agent":{"hostname":"agent.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"agent"}},
-		"key":{"hostname":"key.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"key","identity_file":` + string(identityJSON) + `}},
-		"password":{"hostname":"password.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"password","password_ref":"pw","automatic":true}}
+		"key":{"hostname":"key.example","username":"operator","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"key","identity_file":` + string(identityJSON) + `}}` + passwordEntry + `
 	}}`
 	if err := os.WriteFile(configPath, []byte(data), 0600); err != nil {
 		t.Fatal(err)
@@ -84,8 +94,17 @@ func TestConfigureSSHRegistersToolsAndSupportsPasswordConfiguration(t *testing.T
 		t.Skip("OpenSSH client unavailable")
 	}
 	server := newSSHTestServer(t)
-	if err := ConfigureSSH(server, writeSSHConfig(t), "", writeSSHCredentials(t)); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "linux" {
+		if err := ConfigureSSH(server, writeSSHConfig(t), "", writeSSHCredentials(t)); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := ConfigureSSH(newSSHTestServer(t), writeSSHConfig(t), "", writeSSHCredentials(t)); !errors.Is(err, sshpkg.ErrUnsupportedPlatform) {
+			t.Fatalf("non-Linux credentials error = %v, want ErrUnsupportedPlatform", err)
+		}
+		if err := ConfigureSSH(server, writeSSHConfigHosts(t, false), ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := len(server.tools); got != 17 {
 		t.Fatalf("configured tool count = %d, want 17", got)
@@ -157,8 +176,9 @@ func TestConfigureSSHEnablesAliasOnlyWithSeparateOpenSSHConfig(t *testing.T) {
 	dir := t.TempDir()
 	managedPath := filepath.Join(dir, "managed.json")
 	knownPath := filepath.Join(dir, "known_hosts")
+	knownJSON, _ := json.Marshal(knownPath)
 	openPath := filepath.Join(dir, "openssh.conf")
-	managed := `{"version":1,"hosts":{"via-alias":{"ssh_config_alias":"lab-via-jump","known_hosts_file":"` + filepath.ToSlash(knownPath) + `","auth":{"type":"interactive"},"server_alive_interval_seconds":0,"server_alive_count_max":0}}}`
+	managed := `{"version":1,"hosts":{"via-alias":{"ssh_config_alias":"lab-via-jump","known_hosts_file":` + string(knownJSON) + `,"auth":{"type":"interactive"},"server_alive_interval_seconds":0,"server_alive_count_max":0}}}`
 	if err := os.WriteFile(managedPath, []byte(managed), 0600); err != nil {
 		t.Fatal(err)
 	}

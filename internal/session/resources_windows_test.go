@@ -74,9 +74,12 @@ func TestSessionResourceCleanup(t *testing.T) {
 					waitContains(t, old, ">")
 					// Inspect only the five handles owned by this terminal, not
 					// unrelated pipes that the process may open or retain.
-					value := reflect.ValueOf(old).Elem()
-					pty := (*xpty.ConPty)(value.FieldByName("pty").UnsafePointer())
-					output := (*os.File)(value.FieldByName("output").UnsafePointer())
+					platField := reflect.ValueOf(old).Elem().FieldByName("plat")
+					plat := reflect.NewAt(platField.Type(), unsafe.Pointer(platField.UnsafeAddr())).Elem().Interface().(interface {
+						PTY() *xpty.ConPty
+						OutputFile() *os.File
+					})
+					pty, output := plat.PTY(), plat.OutputFile()
 					owned := map[uintptr]bool{pty.InPipeReadFd(): true, pty.InPipeWriteFd(): true, pty.OutPipeReadFd(): true, pty.OutPipeWriteFd(): true, output.Fd(): true}
 					after, processes, err := processResources()
 					if err != nil {
